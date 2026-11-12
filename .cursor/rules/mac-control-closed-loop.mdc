@@ -1,0 +1,15 @@
+---
+description: Prevent redundant Mac control verification loops (MacControl MCP + Cursor Computer Use)
+alwaysApply: true
+---
+
+# macOS Control: Trust Closed-Loop Results
+
+When using **MacControl MCP** or **Cursor Computer Use** tools:
+
+1. Prefer the lowest-cost action that finishes the user goal. Do not add diagnostic tools after a clear success.
+2. If a tool result already includes verified state (`[Status: VERIFIED]`, `[Read-Back Verification: VERIFIED]`, screenshot after action, resolved app + window title, etc.) and the goal is met → **stop and reply**.
+3. Do **not** preemptively call `check_permissions` / `computer_check_permissions`. Only check permissions when an action is refused and the refusal explicitly cites Accessibility or Screen Recording.
+4. Do **not** re-read UI (`get_ui_state`, `computer_app_state`, extra screenshots) solely to re-confirm a successful launch/click/type. Re-perceive only when you need fresh element ids/coordinates for the next step.
+5. Avoid fallback chains after success (e.g. open app → check permissions → AppleScript → verify page again). Fix only real failures.
+6. Keep Mac GUI automation on the dedicated control tools; do not use shell/`osascript`/`open -a` as a parallel control channel unless the control toolkit is unavailable.

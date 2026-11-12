@@ -1,0 +1,9 @@
+.build/
+.swiftpm/
+target/
+ZeroPulse.app/
+build/
+.DS_Store
+node_modules/
+agent/node_modules/
+server/node_modules/
