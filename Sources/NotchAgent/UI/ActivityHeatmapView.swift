@@ -8,7 +8,7 @@ public struct ActivityDay: Identifiable, Equatable {
     public let level: Int // 0...3
     public let count: Int
 
-    private static let idFormatter: DateFormatter = {
+    public static let idFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -16,11 +16,15 @@ public struct ActivityDay: Identifiable, Equatable {
         return formatter
     }()
 
-    public init(date: Date, level: Int, count: Int) {
+    public init(id: String? = nil, date: Date, level: Int, count: Int) {
         self.date = date
         self.level = min(3, max(0, level))
         self.count = max(0, count)
-        self.id = Self.idFormatter.string(from: date)
+        self.id = id ?? Self.idFormatter.string(from: date)
+    }
+
+    public init(date: Date, level: Int, count: Int) {
+        self.init(id: nil, date: date, level: level, count: count)
     }
 }
 
@@ -37,15 +41,30 @@ public struct ActivityStats: Equatable {
     )
 }
 
-// MARK: - Store (deterministic demo + live session boost)
+// MARK: - Store (telemetry & local activity)
 
 @MainActor
 public enum ActivityStore {
     public static let weeks = 22
     public static let rows = 7
 
-    /// Build 22 weeks of activity ending this week. `liveBoost` bumps today's count (e.g. chat msgs).
-    public static func days(liveBoost: Int = 0, reference: Date = Date()) -> [ActivityDay] {
+    /// Aggregate user-initiated prompts per day ("yyyy-MM-dd") from NotchAgent's own local sessions.
+    public static func localActivityCounts() -> [String: Int] {
+        var counts: [String: Int] = [:]
+
+        for session in AgentState.shared.chatSessions {
+            for message in session.messages where message.role == "user" {
+                let key = ActivityDay.idFormatter.string(from: message.timestamp)
+                counts[key, default: 0] += 1
+            }
+        }
+
+        return counts
+    }
+
+    /// Build activity ending this week. When offline or before remote telemetry arrives,
+    /// populates counts from real local sessions and tasks (or 0 if none). Never generates fake pseudo-random numbers.
+    public static func days(weeks: Int = 22, liveBoost: Int = 0, reference: Date = Date()) -> [ActivityDay] {
         let cal = Calendar.current
         let today = cal.startOfDay(for: reference)
         let weekday = cal.component(.weekday, from: today) // 1=Sun ... 7=Sat
@@ -56,6 +75,8 @@ public enum ActivityStore {
             return []
         }
 
+        let localCounts = localActivityCounts()
+
         var result: [ActivityDay] = []
         result.reserveCapacity(weeks * rows)
 
@@ -64,17 +85,18 @@ public enum ActivityStore {
             let dayStart = cal.startOfDay(for: date)
             let isFuture = dayStart > today
             let isToday = dayStart == today
+            let dateKey = ActivityDay.idFormatter.string(from: dayStart)
 
             if isFuture {
-                result.append(ActivityDay(date: dayStart, level: 0, count: 0))
+                result.append(ActivityDay(id: dateKey, date: dayStart, level: 0, count: 0))
                 continue
             }
 
-            var count = seededCount(for: dayStart)
-            if isToday {
-                count += max(0, liveBoost)
+            var count = localCounts[dateKey] ?? 0
+            if isToday && liveBoost > 0 {
+                count = max(count, liveBoost)
             }
-            result.append(ActivityDay(date: dayStart, level: level(for: count), count: count))
+            result.append(ActivityDay(id: dateKey, date: dayStart, level: level(for: count), count: count))
         }
         return result
     }
@@ -83,7 +105,7 @@ public enum ActivityStore {
         let cal = Calendar.current
         let today = cal.startOfDay(for: reference)
         let total = days.reduce(0) { $0 + $1.count }
-        let activeDays = days.filter { $0.count > 0 }.count
+        let activeDays = days.filter { $0.count > 0 && $0.date <= today }.count
         let todayCount = days.first(where: { cal.isDate($0.date, inSameDayAs: today) })?.count ?? 0
 
         let weekAgo = cal.date(byAdding: .day, value: -6, to: today) ?? today
@@ -107,7 +129,7 @@ public enum ActivityStore {
         for day in days.reversed() where day.date <= today {
             if day.count > 0 {
                 current += 1
-            } else if day.date == today {
+            } else if cal.isDate(day.date, inSameDayAs: today) {
                 continue // today empty doesn't break yet — allow yesterday streak
             } else {
                 break
@@ -135,47 +157,12 @@ public enum ActivityStore {
         return Color.white.opacity(highlighted ? min(1, base + 0.12) : base)
     }
 
-    // MARK: Private
-
-    private static func level(for count: Int) -> Int {
+    public static func level(for count: Int) -> Int {
         switch count {
         case 0: return 0
         case 1...2: return 1
         case 3...5: return 2
         default: return 3
-        }
-    }
-
-    /// Stable pseudo-random activity from date (no persistence needed for UI demo).
-    private static func seededCount(for day: Date) -> Int {
-        let cal = Calendar.current
-        let y = cal.component(.year, from: day)
-        let m = cal.component(.month, from: day)
-        let d = cal.component(.day, from: day)
-        var x = UInt64(y) &* 73856093 &+ UInt64(m) &* 19349663 &+ UInt64(d) &* 83492791
-        x ^= x >> 13
-        x &*= 0xC2B2AE3D
-        x ^= x >> 16
-        let r = Int(x % 100)
-
-        // Weekend quieter; weekday peaks
-        let weekday = cal.component(.weekday, from: day)
-        let isWeekend = weekday == 1 || weekday == 7
-
-        if isWeekend {
-            switch r {
-            case 0..<55: return 0
-            case 55..<80: return 1
-            case 80..<93: return 2
-            default: return 3 + (r % 3)
-            }
-        } else {
-            switch r {
-            case 0..<28: return 0
-            case 28..<52: return 1 + (r % 2)
-            case 52..<78: return 3 + (r % 3)
-            default: return 6 + (r % 5)
-            }
         }
     }
 }
@@ -189,6 +176,7 @@ public struct ActivityHeatmapView: View {
     @State private var hovered: ActivityDay?
     @State private var days: [ActivityDay] = []
     @State private var stats: ActivityStats = .zero
+    @State private var remoteDays: [ActivityDay]? = nil
 
     private let rows = ActivityStore.rows
     private let columns = ActivityStore.weeks
@@ -303,14 +291,57 @@ public struct ActivityHeatmapView: View {
     }()
 
     private func reload() {
-        let next = ActivityStore.days(liveBoost: liveBoost)
-        if days != next {
-            days = next
+        if let base = remoteDays {
+            let updated = mergeWithLive(baseDays: base, liveBoost: liveBoost)
+            if days != updated {
+                days = updated
+            }
+            let s = ActivityStore.stats(from: updated)
+            if stats != s {
+                stats = s
+                onStatsChange?(s)
+            }
+        } else {
+            let next = ActivityStore.days(weeks: columns, liveBoost: liveBoost)
+            if days != next {
+                days = next
+            }
+            let s = ActivityStore.stats(from: next)
+            if stats != s {
+                stats = s
+                onStatsChange?(s)
+            }
         }
-        let s = ActivityStore.stats(from: next)
-        if stats != s {
-            stats = s
-            onStatsChange?(s)
+
+        Task {
+            if let (fetchedDays, _) = await AgentClient.shared.fetchHeatmap(weeks: columns) {
+                await MainActor.run {
+                    self.remoteDays = fetchedDays
+                    let merged = self.mergeWithLive(baseDays: fetchedDays, liveBoost: self.liveBoost)
+                    self.days = merged
+                    let finalStats = ActivityStore.stats(from: merged)
+                    self.stats = finalStats
+                    self.onStatsChange?(finalStats)
+                }
+            }
+        }
+    }
+
+    private func mergeWithLive(baseDays: [ActivityDay], liveBoost: Int) -> [ActivityDay] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let localCounts = ActivityStore.localActivityCounts()
+        let todayKey = ActivityDay.idFormatter.string(from: today)
+        let localToday = localCounts[todayKey] ?? 0
+        let effectiveBoost = max(localToday, liveBoost)
+
+        return baseDays.map { day in
+            if cal.isDate(day.date, inSameDayAs: today) || day.id == todayKey {
+                let count = max(day.count, effectiveBoost)
+                let level = ActivityStore.level(for: count)
+                return ActivityDay(id: day.id, date: day.date, level: level, count: count)
+            }
+            return day
         }
     }
 

@@ -21,7 +21,7 @@ public final class NotchWindowManager: NSObject {
     private var pendingMouseMoveWorkItem: DispatchWorkItem?
     private let carbonHotKey = CarbonHotKey()
 
-    private let windowWidth: CGFloat = 700
+    private let windowWidth: CGFloat = 1520
     /// Tall enough for dynamic user drag height; anchored to the top of screen.
     private var windowHeight: CGFloat {
         let screenH = NSScreen.notchScreen?.frame.height ?? 900
@@ -41,6 +41,10 @@ public final class NotchWindowManager: NSObject {
 
         let root = NotchView()
         let hView = NotchHostingView(rootView: root)
+        let metrics = NotchScreenMetrics(screen: screen)
+        AgentState.shared.screenMetrics = metrics
+        hView.closedWidth = metrics.closedWidth
+        hView.closedHeight = metrics.closedHeight
         hView.openWidth = root.openWidth
         hView.openHeight = root.openHeight
         self.hostingView = hView
@@ -56,11 +60,8 @@ public final class NotchWindowManager: NSObject {
         setupFullScreenDetector()
         setupScreenAndWakeObservers()
 
-        // Non-notch displays only get a ~32pt collapsed pill in the menu-bar band,
-        // which is easy to miss. Auto-expand once so launch is visibly confirmed.
-        if screen.safeAreaInsets.top <= 0 {
-            AgentState.shared.isExpanded = true
-        }
+        // Always auto-expand on launch so the user immediately sees the rich native UI
+        AgentState.shared.isExpanded = true
 
         // Distributed notification for CLI / test automation
         DistributedNotificationCenter.default().addObserver(
@@ -94,7 +95,8 @@ public final class NotchWindowManager: NSObject {
 
         let screenFrame = screen.frame
         let windowFrame = window.frame
-        let x = screenFrame.origin.x + (screenFrame.width - windowFrame.width) / 2
+        let metrics = NotchScreenMetrics(screen: screen)
+        let x = screenFrame.origin.x + (screenFrame.width - windowFrame.width) / 2 + metrics.cutoutCenterOffset
         let y = screenFrame.origin.y + screenFrame.height - windowFrame.height
         window.setFrameOrigin(NSPoint(x: x, y: y))
     }
@@ -102,7 +104,23 @@ public final class NotchWindowManager: NSObject {
     /// 重新对齐当前窗口到屏幕顶部
     public func repositionWindow() {
         guard let window = self.window, let screen = NSScreen.notchScreen else { return }
-        positionWindow(window, on: screen)
+        let metrics = NotchScreenMetrics(screen: screen)
+        if AgentState.shared.screenMetrics != metrics {
+            AgentState.shared.screenMetrics = metrics
+        }
+        let targetHeight = windowHeight
+        if abs(window.frame.height - targetHeight) > 1 || abs(window.frame.width - windowWidth) > 1 {
+            isRepositioning = true
+            let screenFrame = screen.frame
+            let x = screenFrame.origin.x + (screenFrame.width - windowWidth) / 2 + metrics.cutoutCenterOffset
+            let y = screenFrame.origin.y + screenFrame.height - targetHeight
+            window.setFrame(NSRect(x: x, y: y, width: windowWidth, height: targetHeight), display: true)
+            isRepositioning = false
+        } else {
+            positionWindow(window, on: screen)
+        }
+        hostingView?.closedWidth = metrics.closedWidth
+        hostingView?.closedHeight = metrics.closedHeight
     }
 
     private func setupScreenAndWakeObservers() {
@@ -173,7 +191,8 @@ public final class NotchWindowManager: NSObject {
     @objc private func handleWindowMoved() {
         guard !isRepositioning, let window = self.window, let screen = NSScreen.notchScreen else { return }
         let screenFrame = screen.frame
-        let expectedX = screenFrame.origin.x + (screenFrame.width - window.frame.width) / 2
+        let metrics = NotchScreenMetrics(screen: screen)
+        let expectedX = screenFrame.origin.x + (screenFrame.width - window.frame.width) / 2 + metrics.cutoutCenterOffset
         let expectedY = screenFrame.origin.y + screenFrame.height - window.frame.height
         let currentOrigin = window.frame.origin
         // 若被系统意外移出屏幕顶部超过 2pt，立即拉回顶部自愈
@@ -272,6 +291,13 @@ public final class NotchWindowManager: NSObject {
                 self?.handleEnteredFullScreen()
             }
         }
+        FullScreenDetector.shared.$isCurrentSpaceFullScreen
+            .receive(on: RunLoop.main)
+            .sink { [weak self] isFS in
+                AgentState.shared.isFullScreen = isFS
+                self?.hostingView?.isHiddenInFullScreen = isFS
+            }
+            .store(in: &cancellables)
         FullScreenDetector.shared.startMonitoring()
     }
 
@@ -422,6 +448,15 @@ public final class NotchWindowManager: NSObject {
         guard let hostingView = self.hostingView else { return }
 
         let mouseLoc = screenPoint ?? NSEvent.mouseLocation
+        if hostingView.isPointInsideSubmenus(screenPoint: mouseLoc) {
+            AgentState.shared.setRightSubmenuHovered(true)
+        }
+        if AgentState.shared.isOptionsMenuOpen || AgentState.shared.isAnyRightSubmenuOpen {
+            mouseExitDebounceTask?.cancel()
+            mouseExitDebounceTask = nil
+            return
+        }
+
         let isInside = hostingView.isPointInsideNotch(screenPoint: mouseLoc)
 
         if isInside {

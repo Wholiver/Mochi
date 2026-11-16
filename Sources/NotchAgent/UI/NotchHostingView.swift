@@ -14,6 +14,17 @@ public final class NotchHostingView<Content: View>: NSHostingView<Content> {
     public var closedHeight: CGFloat = 32
     public var openWidth: CGFloat = 640
     public var openHeight: CGFloat = 210
+    public var isHiddenInFullScreen: Bool = false {
+        didSet {
+            if shouldSuppressClosedTriggersInFullScreen {
+                cancelNativeHoverExpand()
+            }
+        }
+    }
+
+    private var shouldSuppressClosedTriggersInFullScreen: Bool {
+        !AgentState.shared.screenMetrics.hasPhysicalNotch && isHiddenInFullScreen && !isExpanded
+    }
 
     /// 标记当前展开状态是否由外部拖拽文件悬停触发
     public internal(set) var wasExpandedByDrag: Bool = false
@@ -159,18 +170,13 @@ public final class NotchHostingView<Content: View>: NSHostingView<Content> {
     }
 
     public func isPointInsideNotch(windowPoint: NSPoint) -> Bool {
-        let screen = NSScreen.notchScreen
-        let hasPhysicalNotch = (screen?.safeAreaInsets.top ?? 0) > 0
-        var realNotchWidth: CGFloat = 0
-        if let screen = screen,
-           let tl = screen.auxiliaryTopLeftArea?.width,
-           let tr = screen.auxiliaryTopRightArea?.width,
-           hasPhysicalNotch {
-            realNotchWidth = screen.frame.width - tl - tr + 4
+        if shouldSuppressClosedTriggersInFullScreen {
+            return false
         }
 
-        let effectiveClosedWidth = hasPhysicalNotch ? (realNotchWidth + 56 + 72) : closedWidth
-        let effectiveClosedHeight = hasPhysicalNotch ? (screen?.safeAreaInsets.top ?? 32) : closedHeight
+        let metrics = NotchScreenMetrics(screen: NSScreen.notchScreen)
+        let effectiveClosedWidth = metrics.hasPhysicalNotch ? metrics.closedWidth : closedWidth
+        let effectiveClosedHeight = metrics.hasPhysicalNotch ? metrics.closedHeight : closedHeight
 
         let currentWidth = isExpanded ? openWidth : effectiveClosedWidth
         let currentHeight = isExpanded ? openHeight : effectiveClosedHeight
@@ -188,7 +194,38 @@ public final class NotchHostingView<Content: View>: NSHostingView<Content> {
             height: currentHeight + (slopY * 2)
         )
 
+        if isExpanded && AgentState.shared.isOptionsMenuOpen && AgentState.shared.isAnyRightSubmenuOpen {
+            if modelSubmenuRect(notchY: notchY).contains(windowPoint) {
+                return true
+            }
+            if AgentState.shared.isEffortSubmenuVisible && effortSubmenuRect(notchY: notchY).contains(windowPoint) {
+                return true
+            }
+        }
+
         return activeNotchRect.contains(windowPoint) || (isExpanded && cornerHandleRect().contains(windowPoint))
+    }
+
+    private func modelSubmenuRect(notchY: CGFloat) -> NSRect {
+        // Matches AgentModelSubmenuView placement in NotchView:
+        // leading = center(bounds.width / 2) + 199, width 248, bottom padding 56.
+        NSRect(
+            x: bounds.width / 2 + 199 - 12,
+            y: notchY + 56 - 12,
+            width: 272,
+            height: min(openHeight, 260)
+        )
+    }
+
+    private func effortSubmenuRect(notchY: CGFloat) -> NSRect {
+        // Matches AgentEffortSubmenuView placement 8pt to the right of AgentModelSubmenuView:
+        // leading = center(bounds.width / 2) + 199 + 248 + 8, width 240, bottom padding 56.
+        NSRect(
+            x: bounds.width / 2 + 199 + 248 + 8 - 12,
+            y: notchY + 56 - 12,
+            width: 264,
+            height: min(openHeight, 210)
+        )
     }
 
     public func cornerHandleRect() -> NSRect {
@@ -211,8 +248,17 @@ public final class NotchHostingView<Content: View>: NSHostingView<Content> {
         guard isExpanded else { return false }
         guard isPointInsideNotch(windowPoint: windowPoint) else { return false }
 
-        // Top island header bar (tabs & notch cutout, top ~32pt) is a known non-scroll area
-        if windowPoint.y >= bounds.height - 32 {
+        // Floating right-side submenu overflows outside openWidth; allow scrolling inside it.
+        if AgentState.shared.isOptionsMenuOpen && AgentState.shared.isAnyRightSubmenuOpen {
+            let notchY = bounds.height - openHeight
+            if modelSubmenuRect(notchY: notchY).contains(windowPoint) {
+                return true
+            }
+        }
+
+        // Top island header bar (tabs & notch/pill cutout) is a known non-scroll area
+        let headerHeight = max(32, NotchScreenMetrics(screen: NSScreen.notchScreen).closedHeight)
+        if windowPoint.y >= bounds.height - headerHeight {
             return false
         }
 
@@ -236,18 +282,25 @@ public final class NotchHostingView<Content: View>: NSHostingView<Content> {
         return isPointInsideNotch(windowPoint: winPoint)
     }
 
-    public func isPointInsideDragCatchZone(windowPoint: NSPoint) -> Bool {
-        let screen = NSScreen.notchScreen
-        let hasPhysicalNotch = (screen?.safeAreaInsets.top ?? 0) > 0
-        var realNotchWidth: CGFloat = 0
-        if let screen = screen,
-           let tl = screen.auxiliaryTopLeftArea?.width,
-           let tr = screen.auxiliaryTopRightArea?.width,
-           hasPhysicalNotch {
-            realNotchWidth = screen.frame.width - tl - tr + 4
+    public func isPointInsideSubmenus(screenPoint: NSPoint) -> Bool {
+        guard isExpanded,
+              AgentState.shared.isOptionsMenuOpen,
+              AgentState.shared.isAnyRightSubmenuOpen,
+              let window = self.window else { return false }
+        let winPoint = window.convertPoint(fromScreen: screenPoint)
+        let notchY = bounds.height - openHeight
+        if modelSubmenuRect(notchY: notchY).contains(winPoint) {
+            return true
         }
+        if AgentState.shared.isEffortSubmenuVisible && effortSubmenuRect(notchY: notchY).contains(winPoint) {
+            return true
+        }
+        return false
+    }
 
-        let effectiveClosedWidth = hasPhysicalNotch ? (realNotchWidth + 56 + 72) : closedWidth
+    public func isPointInsideDragCatchZone(windowPoint: NSPoint) -> Bool {
+        let metrics = NotchScreenMetrics(screen: NSScreen.notchScreen)
+        let effectiveClosedWidth = metrics.hasPhysicalNotch ? metrics.closedWidth : closedWidth
 
         let catchWidth: CGFloat
         let catchHeight: CGFloat
@@ -340,6 +393,10 @@ public final class NotchHostingView<Content: View>: NSHostingView<Content> {
     // MARK: - Native AppKit Hover Expand Fallback
 
     private func checkNativeHover(windowPoint: NSPoint) {
+        guard !shouldSuppressClosedTriggersInFullScreen else {
+            cancelNativeHoverExpand()
+            return
+        }
         guard !isExpanded && !AgentState.shared.isExpanded else {
             cancelNativeHoverExpand()
             return

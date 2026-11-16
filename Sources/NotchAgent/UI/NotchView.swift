@@ -15,7 +15,7 @@ public enum NotchTab: String, CaseIterable, Identifiable {
         case .chat: return "主页"
         case .tasks: return "任务"
         case .system: return "控制"
-        case .files: return "托盘"
+        case .files: return "终端"
         }
     }
 
@@ -26,16 +26,16 @@ public enum NotchTab: String, CaseIterable, Identifiable {
         case .chat: return "发起对话"
         case .tasks: return "工作记录"
         case .system: return "系统"
-        case .files: return "文件托盘"
+        case .files: return "终端命令行"
         }
     }
 
     public var icon: String {
         switch self {
         case .chat: return "house.fill"
-        case .tasks: return "terminal.fill"
+        case .tasks: return "tray.fill"
         case .system: return "slider.horizontal.3"
-        case .files: return "tray.fill"
+        case .files: return "terminal.fill"
         }
     }
 
@@ -105,29 +105,33 @@ public struct NotchView: View {
     public init() {}
 
     public var hasPhysicalNotch: Bool {
-        (NSScreen.notchScreen?.safeAreaInsets.top ?? 0) > 0
+        state.screenMetrics.hasPhysicalNotch
     }
 
     public var physicalNotchWidth: CGFloat {
-        guard let screen = NSScreen.notchScreen,
-              let tl = screen.auxiliaryTopLeftArea?.width,
-              let tr = screen.auxiliaryTopRightArea?.width,
-              hasPhysicalNotch else { return 0 }
-        return screen.frame.width - tl - tr + 4
+        state.screenMetrics.physicalNotchWidth
     }
 
     public var closedWidth: CGFloat {
-        if hasPhysicalNotch {
-            return physicalNotchWidth + 56 + 72
-        }
-        return 210
+        state.screenMetrics.closedWidth
     }
 
     public var closedHeight: CGFloat {
-        if let screen = NSScreen.notchScreen, screen.safeAreaInsets.top > 0 {
-            return screen.safeAreaInsets.top
-        }
-        return 32
+        state.screenMetrics.closedHeight
+    }
+
+    /// On displays without a physical notch (non-notch Macs / external monitors), hide the closed notch
+    /// during fullscreen apps/videos (matching boring.notch `effectiveClosedNotchHeight`), unless dragging or confirming.
+    public var shouldHideClosedNotch: Bool {
+        !hasPhysicalNotch
+            && state.isFullScreen
+            && !state.isExpanded
+            && !state.isDraggingFileOverNotch
+            && state.currentSafetyPrompt == nil
+    }
+
+    public var effectiveClosedHeight: CGFloat {
+        shouldHideClosedNotch ? 0 : closedHeight
     }
 
     public let openWidth: CGFloat = 640
@@ -136,8 +140,15 @@ public struct NotchView: View {
         !state.showSettings && selectedTab == .tasks && state.chatPane == .thread
     }
 
-    /// Stable across tabs; in thread view user can drag resize; restores to default when leaving
+    private var isResizableTab: Bool {
+        isConversationView || (!state.showSettings && selectedTab == .files)
+    }
+
+    /// Stable across tabs; in thread or terminal view user can drag resize; restores to default when leaving
     public var openHeight: CGFloat {
+        if selectedTab == .files {
+            return state.conversationCustomHeight ?? 380
+        }
         let isConversation = isConversationView
         let base = ComposerMetrics.openHeight(text: inputText, hasAttachments: !state.attachedFiles.isEmpty, isConversation: isConversation)
         if isConversation, let custom = state.conversationCustomHeight {
@@ -185,26 +196,40 @@ public struct NotchView: View {
             .padding(.bottom, state.isExpanded ? 12 : 0)
             .frame(
                 width: state.isExpanded ? openWidth : closedWidth,
-                height: state.isExpanded ? openHeight : closedHeight,
+                height: state.isExpanded ? openHeight : effectiveClosedHeight,
                 alignment: .top
             )
             .clipShape(notchShape)
-            .background {
-                notchShape
-                    .fill(Color.black)
-                    .shadow(
-                        color: Color.black.opacity(state.isExpanded ? 0.6 : 0.25),
-                        radius: state.isExpanded ? 6 : 4,
-                        y: 2
-                    )
+            .overlay(alignment: .top) {
+                // Prevent 1px anti-aliasing seam along the top physical bezel (from boring.notch)
+                if !shouldHideClosedNotch {
+                    Rectangle()
+                        .fill(Color.black)
+                        .frame(height: 1)
+                        .padding(.horizontal, currentTopRadius)
+                }
             }
+            .background {
+                if !shouldHideClosedNotch {
+                    notchShape
+                        .fill(Color.black)
+                        .shadow(
+                            color: Color.black.opacity(state.isExpanded ? 0.6 : 0.25),
+                            radius: state.isExpanded ? 6 : 4,
+                            y: 2
+                        )
+                }
+            }
+            .opacity(shouldHideClosedNotch ? 0 : 1)
+            .allowsHitTesting(!shouldHideClosedNotch)
             .overlay(alignment: .bottomTrailing) {
-                if state.isExpanded && isConversationView {
+                if state.isExpanded && isResizableTab {
                     cornerResizeHandle
                         .offset(x: 20, y: 20)
                 }
             }
             .animation(Self.notchSpring, value: state.isExpanded)
+            .animation(Self.notchSpring, value: shouldHideClosedNotch)
             .animation(
                 state.isDraggingNotchHeight ? nil : Self.notchSpring,
                 value: openHeight
@@ -214,12 +239,48 @@ public struct NotchView: View {
                 handleHover(hovering)
             }
         }
-        .frame(width: 700, alignment: .top)
+        .frame(width: 1520, alignment: .top)
+        .overlay(alignment: .topLeading) {
+            if state.isExpanded && state.isOptionsMenuOpen && state.isAnyRightSubmenuOpen {
+                HStack(alignment: .bottom, spacing: 8) {
+                    if state.activeRightSubmenu == .mode {
+                        AgentModeSubmenuView()
+                    } else if state.activeRightSubmenu == .approval {
+                        AgentApprovalSubmenuView()
+                    } else if state.isModelSubmenuOpen {
+                        AgentModelSubmenuView()
+                        if state.inspectedEffortOption != nil {
+                            AgentEffortSubmenuView()
+                        }
+                    }
+                }
+                .background(Color.white.opacity(0.001))
+                .onHover { hovering in
+                    state.setRightSubmenuHovered(hovering)
+                }
+                .padding(.leading, 760 + 199)
+                .padding(.bottom, 56)
+                .frame(width: 1520, height: openHeight, alignment: .bottomLeading)
+            }
+        }
         .frame(maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
         .onAppear {
             syncOpenHeight()
             syncInputActive()
+            syncSelectedModel()
+            Task {
+                _ = await AgentProcessManager.shared.ensureReady()
+                var agents = await AgentClient.shared.refreshDiscoveredAgents()
+                if agents == nil {
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    agents = await AgentClient.shared.refreshDiscoveredAgents()
+                }
+                _ = await AgentClient.shared.fetchAndSyncExternalAgentSessions()
+                await MainActor.run { syncSelectedModel() }
+            }
+        }
+        .onChange(of: state.discoveredAgents) { _ in
             syncSelectedModel()
         }
         .onChange(of: openHeight) { _ in syncOpenHeight() }
@@ -249,17 +310,38 @@ public struct NotchView: View {
                 state.shouldFocusInput = false
             }
         }
-        .onChange(of: state.config.llmModel) { newModel in
+        .onChange(of: state.config.activeProviderId) { newModel in
             syncSelectedModel(with: newModel)
         }
         .onChange(of: selectedTab) { newTab in
-            if (newTab != .tasks || state.chatPane != .thread) && state.conversationCustomHeight != nil {
+            if newTab == .tasks {
+                Task {
+                    _ = await AgentClient.shared.fetchAndSyncExternalAgentSessions()
+                }
+            }
+            if (newTab != .tasks || state.chatPane != .thread) && newTab != .files && state.conversationCustomHeight != nil {
                 var transaction = Transaction()
                 transaction.disablesAnimations = false
                 transaction.animation = Self.notchSpring
                 withTransaction(transaction) {
                     state.conversationCustomHeight = nil
                 }
+            }
+        }
+        .onChange(of: state.config.workspacePath) { _ in
+            Task {
+                _ = await AgentClient.shared.fetchAndSyncExternalAgentSessions()
+            }
+        }
+        .onChange(of: state.activeSessionId) { newId in
+            if let newId,
+               let session = state.chatSessions.first(where: { $0.id == newId }),
+               let pid = session.providerId,
+               !pid.isEmpty {
+                if AppConfig.normalizeProviderId(pid) != AppConfig.normalizeProviderId(state.config.activeProviderId) {
+                    state.setActiveProvider(pid)
+                }
+                syncSelectedModel(with: pid)
             }
         }
         .onChange(of: state.showSettings) { show in
@@ -269,6 +351,8 @@ public struct NotchView: View {
         }
         .onChange(of: state.isExpanded) { isExpanded in
             if !isExpanded {
+                state.isOptionsMenuOpen = false
+                state.closeModelSubmenu()
                 if state.conversationCustomHeight != nil {
                     state.conversationCustomHeight = nil
                 }
@@ -281,6 +365,12 @@ public struct NotchView: View {
             if newPane != .thread && state.conversationCustomHeight != nil {
                 state.conversationCustomHeight = nil
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            state.screenMetrics = NotchScreenMetrics(screen: NSScreen.notchScreen)
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidWakeNotification)) { _ in
+            state.screenMetrics = NotchScreenMetrics(screen: NSScreen.notchScreen)
         }
     }
 
@@ -306,7 +396,7 @@ public struct NotchView: View {
     }
 
     private func syncSelectedModel(with modelId: String? = nil) {
-        let targetId = (modelId ?? state.config.llmModel).trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetId = AppConfig.normalizeProviderId(modelId ?? state.config.activeProviderId)
         if let match = availableModels.first(where: { $0.id == targetId }) {
             selectedModel = match
         } else if !targetId.isEmpty {
@@ -317,6 +407,13 @@ public struct NotchView: View {
     }
 
     private func handleHover(_ hovering: Bool) {
+        if shouldHideClosedNotch {
+            isHovering = false
+            hoverTask?.cancel()
+            hoverTask = nil
+            return
+        }
+
         if hovering {
             isHovering = true
 
@@ -358,7 +455,7 @@ public struct NotchView: View {
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     self.hoverTask = nil
-                    if !self.isHovering && !self.isHoveringCorner && !self.isDraggingCorner && !self.state.isDraggingNotchHeight && self.state.isExpanded && !self.state.showSettings && self.state.currentSafetyPrompt == nil && !self.isModelMenuOpen && !self.isCurrentlyInputting {
+                    if !self.isHovering && !self.isHoveringCorner && !self.isDraggingCorner && !self.state.isDraggingNotchHeight && self.state.isExpanded && !self.state.showSettings && self.state.currentSafetyPrompt == nil && !self.isModelMenuOpen && !self.state.isOptionsMenuOpen && !self.state.isModelSubmenuOpen && !self.isCurrentlyInputting && self.selectedTab != .files {
                         withAnimation(Self.notchSpring) {
                             self.state.isExpanded = false
                         }
@@ -377,8 +474,9 @@ public struct NotchView: View {
                     .frame(width: 22, height: 22)
                     .allowsHitTesting(false)
             }
-            .frame(width: hasPhysicalNotch ? 56 : nil, alignment: .leading)
-            .padding(.leading, 14)
+            .padding(.leading, 16)
+            .padding(.trailing, hasPhysicalNotch ? 6 : 0)
+            .frame(width: hasPhysicalNotch ? NotchScreenMetrics.physicalNotchEarWidth : nil, alignment: .leading)
             .allowsHitTesting(false)
 
             if hasPhysicalNotch {
@@ -406,13 +504,14 @@ public struct NotchView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .tracking(0.2)
-                .frame(width: hasPhysicalNotch ? 72 : nil, alignment: .trailing)
-                .padding(.trailing, 14)
+                .padding(.leading, hasPhysicalNotch ? 6 : 0)
+                .padding(.trailing, 16)
+                .frame(width: hasPhysicalNotch ? NotchScreenMetrics.physicalNotchEarWidth : nil, alignment: .trailing)
                 .contentTransition(.opacity)
                 .animation(.easeInOut(duration: 0.22), value: compactStatusPhrase)
                 .allowsHitTesting(false)
         }
-        .frame(height: closedHeight)
+        .frame(width: closedWidth, height: closedHeight)
         .contentShape(Rectangle())
         .onAppear { refreshCompactStatusPhraseIfNeeded() }
         .onChange(of: compactStatusKind) { _ in refreshCompactStatusPhraseIfNeeded() }
@@ -590,9 +689,16 @@ public struct NotchView: View {
                     SettingsView()
                         .transition(.opacity)
                 } else {
-                    tabContent(for: selectedTab)
-                        .id(selectedTab)
-                        .transition(.opacity)
+                    ZStack(alignment: .top) {
+                        if selectedTab != .files {
+                            tabContent(for: selectedTab)
+                                .id(selectedTab)
+                                .transition(.opacity)
+                        }
+                        terminalPane
+                            .opacity(selectedTab == .files ? 1 : 0)
+                            .allowsHitTesting(selectedTab == .files)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -607,7 +713,7 @@ public struct NotchView: View {
         switch tab {
         case .chat, .system: homePane
         case .tasks: tasksPane
-        case .files: shelfPane
+        case .files: terminalPane
         }
     }
 
@@ -618,9 +724,12 @@ public struct NotchView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
 
-            // Reserve physical notch width, but never wider than half the island
+            // Reserve physical notch/pill width, but never wider than 260pt
             Color.clear
-                .frame(width: min(hasPhysicalNotch ? physicalNotchWidth : 96, 180), height: 26)
+                .frame(
+                    width: min(hasPhysicalNotch ? physicalNotchWidth : 96, 260),
+                    height: hasPhysicalNotch ? max(26, closedHeight) : 26
+                )
 
             HStack(spacing: 2) {
                 if selectedTab == .tasks {
@@ -644,6 +753,13 @@ public struct NotchView: View {
                                 isInputFocused = true
                             }
                         }
+                    }
+                } else if selectedTab == .files {
+                    hoverIconButton(icon: "plus", help: "新建终端标签 (⌘T)") {
+                        NotificationCenter.default.post(name: .notchTerminalNewTab, object: nil)
+                    }
+                    hoverIconButton(icon: "trash", help: "清屏 (⌘K)") {
+                        NotificationCenter.default.post(name: .notchTerminalClear, object: nil)
                     }
                 }
                 hoverIconButton(icon: "gearshape", help: "设置") {
@@ -722,13 +838,12 @@ public struct NotchView: View {
             isDropTargeted: $isDropTargeted,
             canSend: canSend,
             lineCount: composerLineCount,
+            isInActiveThread: selectedTab == .tasks && state.chatPane == .thread,
             onAttach: openFilePicker,
             onSend: submitInput,
             onRemoveFile: removeFile,
             onSelectModel: { model in
-                state.config.llmModel = model.id
-                state.addCustomModel(model.id)
-                state.config.save()
+                state.setActiveProvider(model.id)
                 syncSelectedModel(with: model.id)
             }
         )
@@ -759,7 +874,7 @@ public struct NotchView: View {
                 }
 
                 ActivityHeatmapView(
-                    liveBoost: state.chatMessages.count,
+                    liveBoost: state.chatMessages.filter { Calendar.current.isDateInToday($0.timestamp) }.count,
                     onStatsChange: { newStats in
                         if activityStats != newStats {
                             activityStats = newStats
@@ -805,7 +920,7 @@ public struct NotchView: View {
     }
 
     private var streakCaption: String {
-        if state.chatMessages.count > 0 {
+        if activityStats.todayCount > 0 || activityStats.weekCount > 0 {
             return "今日 \(activityStats.todayCount) · 本周 \(activityStats.weekCount)"
         }
         if activityStats.currentStreak >= 3 {
@@ -860,22 +975,21 @@ public struct NotchView: View {
     }
 
     private var tasksThreadPane: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text(state.chatSessions.first(where: { $0.id == state.activeSessionId })?.title ?? "对话")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.78))
+        let activeSession = state.chatSessions.first(where: { $0.id == state.activeSessionId })
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Text(activeSession?.title ?? "对话")
+                    .font(OpenCodeTheme.Typography.bodyMedium)
+                    .foregroundStyle(Color.white.opacity(0.84))
                     .lineLimit(1)
-                Spacer(minLength: 0)
-                if state.isActiveSessionThinking {
-                    Text("生成中")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.42))
-                }
+
+                AgentBrandIconView(providerId: activeSession?.providerId, size: 14)
+
+                Spacer(minLength: 8)
             }
             .padding(.horizontal, 14)
             .padding(.top, 10)
-            .padding(.bottom, 4)
+            .padding(.bottom, 6)
 
             ChatTranscriptView(
                 messages: state.chatMessages,
@@ -940,8 +1054,7 @@ public struct NotchView: View {
                     hoverTask?.cancel()
                     isDraggingCorner = true
                     state.isDraggingNotchHeight = true
-                    let isConversation = isConversationView
-                    let base = ComposerMetrics.openHeight(text: inputText, hasAttachments: !state.attachedFiles.isEmpty, isConversation: isConversation)
+                    let base = openHeight
                     if dragStartHeight == nil {
                         dragStartHeight = state.conversationCustomHeight ?? base
                     }
@@ -978,127 +1091,117 @@ public struct NotchView: View {
         let sessions = state.sortedSessions
         let running = state.runningTasks
 
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text("对话记录")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.78))
-                Text("\(sessions.count)")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.35))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.white.opacity(0.06), in: Capsule())
-                Spacer(minLength: 0)
-                Button {
-                    withAnimation(Self.tabSpring) {
-                        state.startNewChat()
-                        selectedTab = .chat
-                        isInputFocused = true
-                    }
-                } label: {
-                    Label("新对话", systemImage: "square.and.pencil")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.75))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(Color.white.opacity(0.08), in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-
+        return VStack(alignment: .leading, spacing: 0) {
             ScrollView(.vertical, showsIndicators: true) {
-                LazyVStack(alignment: .leading, spacing: 6) {
+                LazyVStack(alignment: .leading, spacing: 2) {
                     if sessions.isEmpty {
-                        Text("还没有对话记录。去主页发一条，会自动存成独立会话。")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.white.opacity(0.32))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 14)
-                            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        VStack(spacing: 6) {
+                            Image(systemName: "tray")
+                                .font(.system(size: 18, weight: .light))
+                                .foregroundStyle(Color.white.opacity(0.24))
+                            Text("还没有对话记录")
+                                .font(OpenCodeTheme.Typography.uiMedium)
+                                .foregroundStyle(Color.white.opacity(0.55))
+                            Text("去主页发一条指令，会自动保存为独立会话")
+                                .font(OpenCodeTheme.Typography.micro)
+                                .foregroundStyle(Color.white.opacity(0.32))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 36)
                     } else {
                         ForEach(sessions) { session in
                             let isLive = state.isSessionRunning(session.id)
-                            workRecordRow(session: session, isLive: isLive, runningTasks: running)
+                            let isCurrent = session.id == state.activeSessionId
+                            SessionRecordRow(
+                                session: session,
+                                preview: cleanSessionPreview(
+                                    workRecordPreview(session: session, isLive: isLive, runningTasks: running)
+                                ),
+                                relativeTime: sessionRelativeTime(session.updatedAt),
+                                isLive: isLive,
+                                isCurrent: isCurrent,
+                                onOpen: {
+                                    withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)) {
+                                        state.openSession(session.id)
+                                    }
+                                },
+                                onStop: {
+                                    AgentClient.shared.cancelTask(sessionId: session.id)
+                                },
+                                onDelete: {
+                                    withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.28)) {
+                                        state.deleteSession(session.id)
+                                    }
+                                }
+                            )
                         }
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
+                .padding(5)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.top, 2)
+        .onAppear {
+            Task {
+                _ = await AgentClient.shared.fetchAndSyncExternalAgentSessions()
+            }
+        }
         .animation(.easeOut(duration: 0.2), value: state.activeTasks.map(\.id))
         .animation(.easeOut(duration: 0.2), value: state.activeTasks.map(\.status))
         .animation(.easeOut(duration: 0.2), value: state.chatSessions.map(\.id))
+        .animation(.easeOut(duration: 0.2), value: state.runningSessionIds)
     }
 
-    private func workRecordRow(session: ChatSession, isLive: Bool, runningTasks: [SubAgentTaskInfo]) -> some View {
-        Button {
-            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)) {
-                state.openSession(session.id)
+    private func cleanSessionPreview(_ raw: String) -> String {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let jsonStart = s.firstIndex(of: "{"),
+           let data = String(s[jsonStart...]).data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let errObj = (obj["error"] as? [String: Any]) ?? obj
+            if let msg = errObj["message"] as? String, !msg.isEmpty {
+                let prefix = String(s[..<jsonStart]).trimmingCharacters(in: CharacterSet(charactersIn: ":： "))
+                return prefix.isEmpty ? msg : "\(prefix) · \(msg)"
             }
-        } label: {
-            HStack(alignment: .center, spacing: 10) {
-                if isLive {
-                    Circle()
-                        .fill(Color.green.opacity(0.9))
-                        .frame(width: 7, height: 7)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(session.title)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.88))
-                            .lineLimit(1)
-                        if isLive {
-                            Text("进行中")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(Color.white.opacity(0.45))
-                        }
-                    }
-                    Text(workRecordPreview(session: session, isLive: isLive, runningTasks: runningTasks))
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.white.opacity(0.35))
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Text(sessionRelativeTime(session.updatedAt))
-                    .font(.system(size: 10))
-                    .foregroundStyle(Color.white.opacity(0.28))
-                    .monospacedDigit()
-                if isLive {
-                    hoverIconButton(icon: "stop.fill", help: "停止") {
-                        AgentClient.shared.cancelTask(sessionId: session.id)
-                    }
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button("删除", role: .destructive) {
-                withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.28)) {
-                    state.deleteSession(session.id)
+        // Fallback for truncated error JSON previews ending in "..."
+        if let range = s.range(of: #""message"\s*:\s*"([^"]+)"#, options: .regularExpression) {
+            let matched = String(s[range])
+            if let colonQuote = matched.range(of: #"":"|":\s*""#, options: .regularExpression) {
+                let msg = String(matched[colonQuote.upperBound...]).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+                if !msg.isEmpty {
+                    let prefix = s.firstIndex(of: "{").map {
+                        String(s[..<$0]).trimmingCharacters(in: CharacterSet(charactersIn: ":： "))
+                    } ?? ""
+                    return prefix.isEmpty ? msg : "\(prefix) · \(msg)"
                 }
             }
         }
+        s = s.replacingOccurrences(of: "`", with: "")
+        while s.contains("  ") {
+            s = s.replacingOccurrences(of: "  ", with: " ")
+        }
+        return s
     }
 
     private func workRecordPreview(session: ChatSession, isLive: Bool, runningTasks: [SubAgentTaskInfo]) -> String {
-        if isLive, let task = runningTasks.first {
-            if !task.currentCommand.isEmpty { return task.currentCommand }
-            if let last = task.logs.last?.trimmingCharacters(in: .whitespacesAndNewlines), !last.isEmpty {
-                return last
+        if isLive {
+            if let lastRunningTool = session.messages
+                .last(where: { !$0.toolCalls.isEmpty })?
+                .toolCalls.last(where: { $0.status == "running" }) {
+                let summary = lastRunningTool.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+                return summary.isEmpty ? "正在执行 \(lastRunningTool.tool)..." : "\(lastRunningTool.tool): \(summary)"
             }
+            if let task = runningTasks.first {
+                if !task.currentCommand.isEmpty { return task.currentCommand }
+                if let last = task.logs.last?.trimmingCharacters(in: .whitespacesAndNewlines), !last.isEmpty {
+                    return last
+                }
+            }
+            return "Agent 正在处理中..."
         }
         return session.preview
     }
@@ -1111,59 +1214,12 @@ public struct NotchView: View {
         return "\(seconds / 86_400) 天前"
     }
 
-    private var shelfPane: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if state.attachedFiles.isEmpty {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(
-                        isDropTargeted ? Color.white.opacity(0.45) : Color.white.opacity(0.12),
-                        style: StrokeStyle(lineWidth: 1, dash: [5, 4])
-                    )
-                    .background(Color.white.opacity(isDropTargeted ? 0.06 : 0.02), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay {
-                        Text("拖入文件到托盘")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.gray)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(state.attachedFiles, id: \.self) { file in
-                            VStack(spacing: 6) {
-                                Image(systemName: "doc.fill")
-                                    .font(.system(size: 22))
-                                    .foregroundStyle(.white.opacity(0.8))
-                                    .frame(width: 56, height: 56)
-                                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                Text(file.lastPathComponent)
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.gray)
-                                    .lineLimit(1)
-                                    .frame(width: 64)
-                            }
-                            .onTapGesture { removeFile(file) }
-                            .help("点击移除")
-                        }
-                    }
-                    .padding(.top, 4)
-                }
-                Spacer(minLength: 0)
-            }
-        }
-        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
-            var found = false
-            for provider in providers {
-                found = true
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
-                    DispatchQueue.main.async {
-                        state.addAttachedFiles([url])
-                    }
-                }
-            }
-            return found
-        }
+    private var terminalPane: some View {
+        NotchTerminalView()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.top, 2)
     }
 
     private func hoverIconButton(icon: String, help: String, action: @escaping () -> Void) -> some View {
@@ -1199,7 +1255,7 @@ public struct NotchView: View {
         let files = state.attachedFiles
         guard !text.isEmpty || !files.isEmpty else { return }
 
-        let modelId = selectedModel.id.isEmpty || selectedModel.id == "default" ? state.config.llmModel : selectedModel.id
+        let modelId = selectedModel.id.isEmpty || selectedModel.id == "default" ? state.config.activeProviderId : selectedModel.id
         // Home / hub always starts a brand-new conversation; thread continues the current one.
         let fromHub = selectedTab == .chat || selectedTab == .system || state.chatPane == .hub
 
@@ -1213,7 +1269,9 @@ public struct NotchView: View {
                 state.beginOrContinueThread()
             }
             selectedTab = .tasks
-            AgentClient.shared.sendPrompt(prompt: text, attachments: files, model: modelId)
+            let activeProvider = state.chatSessions.first(where: { $0.id == state.activeSessionId })?.providerId
+            let effectiveModel: String? = (fromHub || (activeProvider?.isEmpty ?? true)) ? modelId : nil
+            AgentClient.shared.sendPrompt(prompt: text, attachments: files, model: effectiveModel)
         }
     }
 
@@ -1228,14 +1286,14 @@ public struct NotchView: View {
             .overlay {
                 VStack(spacing: 8) {
                     Text(dragDropTitleText)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(OpenCodeTheme.Typography.bodyMedium)
                         .foregroundStyle(.white.opacity(0.92))
                         .lineLimit(1)
                         .padding(.horizontal, 16)
 
                     Text("松开鼠标即可添加文件并进入对话")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.gray)
+                        .font(OpenCodeTheme.Typography.ui)
+                        .foregroundStyle(Color.white.opacity(0.45))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1249,6 +1307,179 @@ public struct NotchView: View {
             return "释放以添加 \(state.draggingFileNames[0])"
         } else {
             return "释放以添加 \(state.draggingFileNames[0]) 等 \(state.draggingFileNames.count) 个文件"
+        }
+    }
+}
+
+private struct LiveWorkingBadge: View {
+    let backgroundColor: Color
+    let foregroundColor: Color
+    @State private var isSpinning = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle()
+                .trim(from: 0, to: 0.72)
+                .stroke(
+                    foregroundColor,
+                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round)
+                )
+                .frame(width: 8.5, height: 8.5)
+                .rotationEffect(.degrees(isSpinning ? 360 : 0))
+
+            Text("工作中")
+                .font(OpenCodeTheme.Typography.microSemibold)
+        }
+        .foregroundStyle(foregroundColor)
+        .padding(.horizontal, 6.5)
+        .padding(.vertical, 2)
+        .background(backgroundColor, in: Capsule())
+        .onAppear {
+            withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) {
+                isSpinning = true
+            }
+        }
+    }
+}
+
+private struct LiveRowShimmer: View {
+    let shimmerColor: Color
+    @State private var phase: CGFloat = -0.6
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let bandWidth = max(72, w * 0.38)
+            LinearGradient(
+                colors: [
+                    .clear,
+                    shimmerColor.opacity(0.14),
+                    .clear
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(width: bandWidth, height: geo.size.height)
+            .offset(x: phase * (w + bandWidth) - bandWidth * 0.5)
+        }
+        .allowsHitTesting(false)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 2.0).repeatForever(autoreverses: false)) {
+                phase = 1.2
+            }
+        }
+    }
+}
+
+private struct SessionRecordRow: View {
+    // Tab 3 (Notch Terminal) solid "森绿" preset tokens
+    private static let liveSurface = Color(red: 0.114, green: 0.196, blue: 0.161)       // #1D3229
+    private static let liveSurfaceHover = Color(red: 0.141, green: 0.243, blue: 0.200)  // #243E33
+    private static let liveForeground = Color(red: 0.588, green: 0.878, blue: 0.741)    // #96E0BD
+    private static let liveMuted = Color(red: 0.400, green: 0.710, blue: 0.565)         // #66B590
+
+    let session: ChatSession
+    let preview: String
+    let relativeTime: String
+    let isLive: Bool
+    let isCurrent: Bool
+    let onOpen: () -> Void
+    let onStop: () -> Void
+    let onDelete: () -> Void
+
+    @State private var isHovered = false
+
+    private var isErrorPreview: Bool {
+        preview.hasPrefix("执行失败") || preview.contains("invalid_request")
+    }
+
+    private var rowBackgroundColor: Color {
+        if isLive {
+            return isHovered ? Self.liveSurfaceHover : Self.liveSurface
+        }
+        if isHovered || isCurrent {
+            return Color.white.opacity(isHovered ? 0.08 : 0.045)
+        }
+        return Color.clear
+    }
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(session.title)
+                            .font(OpenCodeTheme.Typography.bodyMedium)
+                            .foregroundStyle(Color.white.opacity(isHovered || isCurrent || isLive ? 0.95 : 0.84))
+                            .lineLimit(1)
+
+                        AgentBrandIconView(providerId: session.providerId, size: 14)
+
+                        if isLive {
+                            LiveWorkingBadge(
+                                backgroundColor: Self.liveSurfaceHover,
+                                foregroundColor: Self.liveForeground
+                            )
+                        } else if isCurrent {
+                            Text("当前")
+                                .font(OpenCodeTheme.Typography.micro)
+                                .foregroundStyle(Color.white.opacity(0.40))
+                        }
+                    }
+
+                    Text(preview)
+                        .font(OpenCodeTheme.Typography.ui)
+                        .foregroundStyle(isLive ? Self.liveMuted : Color.white.opacity(0.38))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 6) {
+                    Text(relativeTime)
+                        .font(OpenCodeTheme.Typography.micro)
+                        .foregroundStyle(Color.white.opacity(isHovered ? 0.52 : 0.30))
+                        .monospacedDigit()
+
+                    if isLive {
+                        Button(action: onStop) {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(Self.liveForeground)
+                                .frame(width: 20, height: 20)
+                                .background(Self.liveSurfaceHover, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("停止")
+                    } else if isHovered {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.42))
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(rowBackgroundColor)
+                    if isLive {
+                        LiveRowShimmer(shimmerColor: Self.liveForeground)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.12)) {
+                isHovered = hovering
+            }
+        }
+        .contextMenu {
+            Button("删除", role: .destructive, action: onDelete)
         }
     }
 }

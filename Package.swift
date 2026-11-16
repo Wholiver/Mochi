@@ -10,30 +10,12 @@ let package = Package(
         .executable(
             name: "NotchAgent",
             targets: ["NotchAgent"]
-        ),
-        .executable(
-            name: "mac-control-mcp",
-            targets: ["MacControlMCP"]
-        ),
-        .library(
-            name: "MacControlKit",
-            targets: ["MacControlKit"]
         )
     ],
     dependencies: [],
     targets: [
-        .target(
-            name: "MacControlKit",
-            path: "Sources/MacControlKit"
-        ),
-        .executableTarget(
-            name: "MacControlMCP",
-            dependencies: ["MacControlKit"],
-            path: "Sources/MacControlMCP"
-        ),
         .executableTarget(
             name: "NotchAgent",
-            dependencies: ["MacControlKit"],
             path: "Sources/NotchAgent",
             resources: [
                 .process("Resources")
@@ -41,7 +23,7 @@ let package = Package(
         ),
         .testTarget(
             name: "NotchAgentTests",
-            dependencies: ["NotchAgent", "MacControlKit"],
+            dependencies: ["NotchAgent"],
             path: "Tests/NotchAgentTests"
         )
     ]

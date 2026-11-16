@@ -1,6 +1,76 @@
 import SwiftUI
 import Combine
 
+public struct NativeDiffLine: Identifiable, Equatable, Codable {
+    public var id: String { "\(type)_\(oldLine ?? 0)_\(newLine ?? 0)_\(content)" }
+    public let type: String // "add", "del", "context"
+    public let oldLine: Int?
+    public let newLine: Int?
+    public let content: String
+
+    public init(type: String, oldLine: Int? = nil, newLine: Int? = nil, content: String) {
+        self.type = type
+        self.oldLine = oldLine
+        self.newLine = newLine
+        self.content = content
+    }
+}
+
+public struct NativeDiffHunkFile: Identifiable, Equatable, Codable {
+    public var id: String { filePath }
+    public let filePath: String
+    public let additions: Int
+    public let deletions: Int
+    public let lines: [NativeDiffLine]
+    public let patch: String
+
+    public init(filePath: String, additions: Int, deletions: Int, lines: [NativeDiffLine] = [], patch: String = "") {
+        self.filePath = filePath
+        self.additions = additions
+        self.deletions = deletions
+        self.lines = lines
+        self.patch = patch
+    }
+}
+
+public struct ThinkingProcess: Identifiable, Codable, Equatable {
+    public var id: String { content }
+    public var content: String
+    public var duration: Double // seconds
+    public var isComplete: Bool
+
+    public init(content: String = "", duration: Double = 0.0, isComplete: Bool = false) {
+        self.content = content
+        self.duration = duration
+        self.isComplete = isComplete
+    }
+}
+
+public struct ToolCallItem: Identifiable, Codable, Equatable {
+    public let id: String
+    public var tool: String
+    public var summary: String
+    public var status: String // "running", "completed", "failed"
+    public var duration: Double // seconds
+    public var output: String?
+
+    public init(
+        id: String = UUID().uuidString,
+        tool: String,
+        summary: String = "",
+        status: String = "running",
+        duration: Double = 0.0,
+        output: String? = nil
+    ) {
+        self.id = id
+        self.tool = tool
+        self.summary = summary
+        self.status = status
+        self.duration = duration
+        self.output = output
+    }
+}
+
 public struct ChatMessage: Identifiable, Equatable, Codable {
     public let id: UUID
     public let role: String // "user", "assistant", "system", "tool"
@@ -11,6 +81,9 @@ public struct ChatMessage: Identifiable, Equatable, Codable {
     /// Intermediate human status line (`narrate`), distinct from the final reply.
     public var isNarration: Bool
     public var attachments: [String]
+    public var thinking: ThinkingProcess?
+    public var toolCalls: [ToolCallItem]
+    public var workDuration: Double?
 
     public init(
         id: UUID = UUID(),
@@ -20,7 +93,10 @@ public struct ChatMessage: Identifiable, Equatable, Codable {
         toolName: String? = nil,
         isError: Bool = false,
         isNarration: Bool = false,
-        attachments: [String] = []
+        attachments: [String] = [],
+        thinking: ThinkingProcess? = nil,
+        toolCalls: [ToolCallItem] = [],
+        workDuration: Double? = nil
     ) {
         self.id = id
         self.role = role
@@ -30,10 +106,14 @@ public struct ChatMessage: Identifiable, Equatable, Codable {
         self.isError = isError
         self.isNarration = isNarration
         self.attachments = attachments
+        self.thinking = thinking
+        self.toolCalls = toolCalls
+        self.workDuration = workDuration
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, role, content, timestamp, toolName, isError, isNarration, attachments
+        case thinking, toolCalls, workDuration
     }
 
     public init(from decoder: Decoder) throws {
@@ -46,6 +126,9 @@ public struct ChatMessage: Identifiable, Equatable, Codable {
         isError = try c.decodeIfPresent(Bool.self, forKey: .isError) ?? false
         isNarration = try c.decodeIfPresent(Bool.self, forKey: .isNarration) ?? false
         attachments = try c.decodeIfPresent([String].self, forKey: .attachments) ?? []
+        thinking = try c.decodeIfPresent(ThinkingProcess.self, forKey: .thinking)
+        toolCalls = try c.decodeIfPresent([ToolCallItem].self, forKey: .toolCalls) ?? []
+        workDuration = try c.decodeIfPresent(Double.self, forKey: .workDuration)
     }
 }
 
@@ -54,17 +137,26 @@ public struct ChatSession: Identifiable, Equatable, Codable {
     public var title: String
     public var messages: [ChatMessage]
     public var updatedAt: Date
+    public var providerId: String?
+    public var providerSessionId: String?
+    public var cwd: String?
 
     public init(
         id: UUID = UUID(),
         title: String = "新对话",
         messages: [ChatMessage] = [],
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        providerId: String? = nil,
+        providerSessionId: String? = nil,
+        cwd: String? = nil
     ) {
         self.id = id
         self.title = title
         self.messages = messages
         self.updatedAt = updatedAt
+        self.providerId = providerId
+        self.providerSessionId = providerSessionId
+        self.cwd = cwd
     }
 
     public var preview: String {
@@ -120,6 +212,62 @@ public struct SubAgentTaskInfo: Identifiable, Equatable, Codable {
     }
 }
 
+public struct ExternalAgentMessagePayload: Codable, Sendable {
+    public let role: String
+    public let content: String
+    public let timestamp: String?
+    public let thinking: ThinkingProcess?
+    public let toolCalls: [ToolCallItem]?
+    public let workDuration: Double?
+
+    public init(
+        role: String,
+        content: String,
+        timestamp: String? = nil,
+        thinking: ThinkingProcess? = nil,
+        toolCalls: [ToolCallItem]? = nil,
+        workDuration: Double? = nil
+    ) {
+        self.role = role
+        self.content = content
+        self.timestamp = timestamp
+        self.thinking = thinking
+        self.toolCalls = toolCalls
+        self.workDuration = workDuration
+    }
+}
+
+public struct ExternalAgentSessionPayload: Codable, Sendable {
+    public let id: String?
+    public let providerId: String
+    public let providerSessionId: String
+    public let title: String
+    public let cwd: String?
+    public let createdAt: Double?
+    public let updatedAt: Double?
+    public let messages: [ExternalAgentMessagePayload]
+
+    public init(
+        id: String? = nil,
+        providerId: String,
+        providerSessionId: String,
+        title: String,
+        cwd: String? = nil,
+        createdAt: Double? = nil,
+        updatedAt: Double? = nil,
+        messages: [ExternalAgentMessagePayload] = []
+    ) {
+        self.id = id
+        self.providerId = providerId
+        self.providerSessionId = providerSessionId
+        self.title = title
+        self.cwd = cwd
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.messages = messages
+    }
+}
+
 public struct SafetyConfirmation: Identifiable, Equatable {
     public let id: UUID
     public let command: String
@@ -145,6 +293,8 @@ public final class AgentState: ObservableObject {
     public static let shared = AgentState()
 
     @Published public var config: AppConfig = .load()
+    @Published public var screenMetrics: NotchScreenMetrics = NotchScreenMetrics(screen: NSScreen.notchScreen)
+    @Published public var isFullScreen: Bool = false
     @Published public var isExpanded: Bool = false
     @Published public var bloubState: String = "idle"
     @Published public var bloubShape: String = "squircle"
@@ -162,6 +312,26 @@ public final class AgentState: ObservableObject {
     @Published public var currentSafetyPrompt: SafetyConfirmation? = nil
     @Published public var showSettings: Bool = false
     @Published public var showSubAgentDrawer: Bool = false
+    public enum OptionsRightSubmenu: Equatable, Sendable {
+        case mode
+        case approval
+        case model
+    }
+
+    @Published public var isModelSubmenuOpen: Bool = false
+    @Published public var activeRightSubmenu: OptionsRightSubmenu? = nil
+    @Published public var isOptionsMenuOpen: Bool = false
+    @Published public var inspectedSubmenuModelId: String? = nil
+    private var modelRowHovered: Bool = false
+    private var modelSubmenuHovered: Bool = false
+    private var effortSubmenuHovered: Bool = false
+    private var hoveredRightRow: OptionsRightSubmenu? = nil
+    private var rightSubmenuHovered: Bool = false
+    private var modelSubmenuCloseTask: Task<Void, Never>? = nil
+
+    public var isAnyRightSubmenuOpen: Bool {
+        isModelSubmenuOpen || activeRightSubmenu != nil
+    }
 
     /// 标记用户当前是否正在与输入组件交互（输入框获焦、有未发送文本、有附件等），处于输入状态下全屏切换不自动收起
     @Published public var isInputActive: Bool = false
@@ -190,21 +360,63 @@ public final class AgentState: ObservableObject {
     /// Expanded notch content height (grows with multi-line composer / custom resize).
     @Published public var notchOpenHeight: CGFloat = 312
 
+    /// High-frequency controls
+    /// Explicit mode id within the current agent catalog; nil = agent default (do not inject).
+    @Published public var selectedAgentModeId: String? = nil
+    /// Explicit approval/bypass level id within the current agent catalog; nil = agent default.
+    @Published public var selectedAgentApprovalModeId: String? = nil
+    @Published public var thinkingEffort: String = "med" // "none" | "low" | "med" | "high"
+    @Published public var worktreeIsolated: Bool = false
+    @Published public var activeDiffs: [NativeDiffHunkFile] = []
+
+    /// Agents from GET /api/agents (includes sessionOptions catalog + profiles).
+    @Published public var discoveredAgents: [DiscoveredAgentInfo] = []
+    /// Explicit model id within the current agent catalog; nil = CLI default (do not inject).
+    @Published public var selectedAgentModelId: String? = nil
+    /// Explicit option id → value; only keys the user picked.
+    @Published public var explicitSessionOptions: [String: String] = [:]
+    /// User-defined agent profiles from settings.
+    @Published public var agentProfiles: [AgentProfileInfo] = []
+
+    private static var isRunningTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
+    }
+
+    private static var storageBaseDir: URL {
+        if isRunningTests {
+            return FileManager.default.temporaryDirectory
+                .appendingPathComponent("notch-agent-tests", isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/notch-agent", isDirectory: true)
+    }
+
     public static var sessionsFileURL: URL {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        return home.appendingPathComponent(".config/notch-agent/sessions.json")
+        storageBaseDir.appendingPathComponent("sessions.json")
     }
 
     public static var tasksFileURL: URL {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        return home.appendingPathComponent(".config/notch-agent/tasks.json")
+        storageBaseDir.appendingPathComponent("tasks.json")
     }
 
     private var saveSessionsWorkItem: DispatchWorkItem?
 
     private init() {
         self.bloubShape = config.characterShape
-        self.chatSessions = Self.loadSessionsFromDisk()
+        var loadedSessions = Self.loadSessionsFromDisk()
+        let purgedInternalCount = loadedSessions.count
+        loadedSessions.removeAll { Self.isInternalHelperSession($0) }
+        var needsSave = loadedSessions.count != purgedInternalCount
+        self.chatSessions = loadedSessions
+        let fallbackProvider = AppConfig.normalizeProviderId(config.activeProviderId)
+        for i in chatSessions.indices where (chatSessions[i].providerId?.isEmpty ?? true) {
+            chatSessions[i].providerId = fallbackProvider
+            needsSave = true
+        }
+        if needsSave {
+            saveSessionsToDisk(immediate: true)
+        }
         self.activeTasks = Self.loadTasksFromDisk()
         // Restart cannot resume in-flight tool rows; clear stale Running so compact status stays idle.
         var clearedStaleRunning = false
@@ -276,8 +488,7 @@ public final class AgentState: ObservableObject {
     }
 
     public static var activeSessionFileURL: URL {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        return home.appendingPathComponent(".config/notch-agent/active-session.txt")
+        storageBaseDir.appendingPathComponent("active-session.txt")
     }
 
     public func saveTasksToDisk() {
@@ -319,97 +530,387 @@ public final class AgentState: ObservableObject {
     // MARK: - Model Options & Custom Models
 
     public static func makeModelOption(id: String, isCurrent: Bool = false) -> PromptModelOption {
-        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = trimmed.lowercased()
-
-        let tag: String
-        let name: String
-
-        if lower.contains("deepseek-reasoner") || lower == "deepseek-r1" || lower.contains("/deepseek-r1") {
-            tag = isCurrent ? "当前" : "Reason"
-            name = "DeepSeek R1"
-        } else if lower == "deepseek-chat" || lower == "deepseek-v3" {
-            tag = isCurrent ? "当前" : "Cloud"
-            name = "DeepSeek V3"
-        } else if lower.contains("deepseek-ai/deepseek-v3") {
-            tag = isCurrent ? "当前" : "Cloud"
-            name = "DeepSeek V3 (硅基)"
-        } else if lower == "gpt-4o" {
-            tag = isCurrent ? "当前" : "Cloud"
-            name = "GPT-4o"
-        } else if lower.contains("gpt-4o-mini") {
-            tag = isCurrent ? "当前" : "Fast"
-            name = "GPT-4o Mini"
-        } else if lower.contains("qwen") {
-            tag = isCurrent ? "当前" : "Local"
-            name = trimmed.contains("2.5") ? "Qwen 2.5 Coder" : trimmed
-        } else if lower.contains("gemini") {
-            tag = isCurrent ? "当前" : "Google"
-            name = trimmed
-        } else if lower.contains("claude") {
-            tag = isCurrent ? "当前" : "Anthropic"
-            name = trimmed
-        } else {
-            tag = isCurrent ? "当前" : "Custom"
-            name = trimmed
+        let trimmed = AppConfig.normalizeProviderId(id)
+        if let discovered = AgentState.shared.discoveredAgents.first(where: { $0.id == trimmed }) {
+            return PromptModelOption(
+                id: discovered.id,
+                name: discovered.name,
+                tag: isCurrent ? "当前" : (discovered.isAvailable ? discovered.tag : "未安装")
+            )
         }
-
-        return PromptModelOption(id: trimmed, name: name, tag: tag)
+        if let builtin = AppConfig.builtinProviders.first(where: { $0.id == trimmed }) {
+            return PromptModelOption(
+                id: builtin.id,
+                name: builtin.name,
+                tag: isCurrent ? "当前" : builtin.tag
+            )
+        }
+        return PromptModelOption(id: trimmed, name: trimmed, tag: isCurrent ? "当前" : "Agent")
     }
 
     public var availableModelOptions: [PromptModelOption] {
-        var options: [PromptModelOption] = []
-        var seenIds = Set<String>()
-
-        // 1. Current active model from config
-        let current = config.llmModel.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !current.isEmpty {
-            options.append(Self.makeModelOption(id: current, isCurrent: true))
-            seenIds.insert(current)
-        }
-
-        // 2. Custom models added by user
-        for m in config.customModels {
-            let trimmed = m.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty && !seenIds.contains(trimmed) {
-                options.append(Self.makeModelOption(id: trimmed, isCurrent: false))
-                seenIds.insert(trimmed)
+        let current = AppConfig.normalizeProviderId(config.activeProviderId)
+        if !discoveredAgents.isEmpty {
+            return discoveredAgents.map { agent in
+                PromptModelOption(
+                    id: agent.id,
+                    name: agent.name,
+                    tag: agent.id == current ? "当前" : (agent.isAvailable ? agent.tag : "未安装")
+                )
             }
         }
+        return AppConfig.builtinProviders.map { provider in
+            PromptModelOption(
+                id: provider.id,
+                name: provider.name,
+                tag: provider.id == current ? "当前" : provider.tag
+            )
+        }
+    }
 
-        // 3. Preset standard models
-        let presets = [
-            ("gpt-4o", "GPT-4o", "Cloud"),
-            ("deepseek-chat", "DeepSeek V3", "Cloud"),
-            ("deepseek-reasoner", "DeepSeek R1", "Reason"),
-            ("qwen2.5-coder", "Qwen 2.5 Coder", "Local")
-        ]
+    public var effectiveProviderId: String {
+        if chatPane == .thread,
+           let id = activeSessionId,
+           let session = chatSessions.first(where: { $0.id == id }),
+           let pid = session.providerId,
+           !pid.isEmpty {
+            return AppConfig.normalizeProviderId(pid)
+        }
+        return AppConfig.normalizeProviderId(config.activeProviderId)
+    }
 
-        for (id, name, tag) in presets {
-            if !seenIds.contains(id) {
-                options.append(PromptModelOption(id: id, name: name, tag: tag))
-                seenIds.insert(id)
+    public var currentDiscoveredAgent: DiscoveredAgentInfo? {
+        let current = effectiveProviderId
+        return discoveredAgents.first(where: { $0.id == current })
+            ?? discoveredAgents.first(where: { $0.id == AppConfig.normalizeProviderId(current) })
+    }
+
+    public var currentSessionCatalog: AgentSessionOptionCatalog? {
+        if let catalog = currentDiscoveredAgent?.sessionOptions {
+            return catalog
+        }
+        let current = effectiveProviderId
+        if let profile = agentProfiles.first(where: { $0.id == current || $0.id.lowercased() == current }) {
+            let baseId = AppConfig.normalizeProviderId(profile.baseAgentId)
+            if let baseCatalog = discoveredAgents.first(where: { $0.id == baseId })?.sessionOptions {
+                return baseCatalog
+            }
+            return OfflineSessionCatalogs.catalog(for: baseId)
+        }
+        // Offline fallback catalogs for builtin seeds
+        return OfflineSessionCatalogs.catalog(for: current)
+    }
+
+    public var currentAgentModes: [AgentModeOption] {
+        currentSessionCatalog?.modes ?? []
+    }
+
+    public var activeAgentMode: AgentModeOption? {
+        currentSessionCatalog?.mode(id: selectedAgentModeId)
+    }
+
+    public var currentApprovalModes: [AgentModeOption] {
+        currentSessionCatalog?.approvalModes ?? []
+    }
+
+    public var activeApprovalMode: AgentModeOption? {
+        currentSessionCatalog?.approvalMode(id: selectedAgentApprovalModeId)
+    }
+
+    public var currentCatalogModel: SessionCatalogModel? {
+        currentSessionCatalog?.model(id: selectedAgentModelId)
+    }
+
+    public var currentEffortOption: SessionCatalogOption? {
+        currentCatalogModel?.options.first(where: { $0.id == "effort" || $0.id == "thinking" })
+    }
+
+    /// Model currently targeted by the right-side thinking-level slider popup.
+    public var inspectedEffortModel: SessionCatalogModel? {
+        let targetId = inspectedSubmenuModelId ?? selectedAgentModelId
+        return currentSessionCatalog?.model(id: targetId)
+    }
+
+    /// Real effort/thinking option from the agent catalog for `inspectedEffortModel`, if supported.
+    public var inspectedEffortOption: SessionCatalogOption? {
+        guard let option = inspectedEffortModel?.options.first(where: { $0.id == "effort" || $0.id == "thinking" }),
+              !option.choices.isEmpty else {
+            return nil
+        }
+        return option
+    }
+
+    public var isEffortSubmenuVisible: Bool {
+        isOptionsMenuOpen && isModelSubmenuOpen && inspectedEffortOption != nil
+    }
+
+    public func setActiveProvider(_ providerId: String) {
+        let normalized = AppConfig.normalizeProviderId(providerId)
+        let previous = AppConfig.normalizeProviderId(config.activeProviderId)
+        config.activeProviderId = normalized
+        config.save()
+        // Switching agent clears explicit model/mode/options so we don't inject stale flags
+        if normalized != previous {
+            selectedAgentModelId = nil
+            selectedAgentModeId = nil
+            selectedAgentApprovalModeId = nil
+            explicitSessionOptions = [:]
+            thinkingEffort = "med"
+        }
+        if currentDiscoveredAgent?.sessionOptions == nil {
+            Task { _ = await AgentClient.shared.refreshDiscoveredAgents() }
+        }
+        objectWillChange.send()
+    }
+
+    /// Updates the default workspace used for new conversations. Existing started threads keep their pinned cwd.
+    public func setWorkspacePath(_ path: String) {
+        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != config.workspacePath else { return }
+        config.workspacePath = trimmed
+        config.save()
+        if let id = activeSessionId,
+           let idx = chatSessions.firstIndex(where: { $0.id == id }) {
+            let hasProviderSession = !(chatSessions[idx].providerSessionId?.isEmpty ?? true)
+            if chatSessions[idx].messages.isEmpty && !hasProviderSession {
+                chatSessions[idx].cwd = trimmed
+                saveSessionsToDisk()
             }
         }
+        if !Self.isRunningTests {
+            Task { await AgentClient.shared.syncWorkspacePath(trimmed) }
+        }
+        objectWillChange.send()
+    }
 
-        return options
+    /// Pins a session cwd once; later global workspace changes do not rebind an active thread.
+    public func pinSessionCwdIfNeeded(_ sessionId: UUID, path: String? = nil) {
+        guard let idx = chatSessions.firstIndex(where: { $0.id == sessionId }) else { return }
+        let existing = chatSessions[idx].cwd?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard existing.isEmpty else { return }
+        let candidate = (path ?? config.workspacePath).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !candidate.isEmpty else { return }
+        chatSessions[idx].cwd = candidate
+        saveSessionsToDisk()
+    }
+
+    public func setModelRowHovered(_ hovered: Bool) {
+        modelRowHovered = hovered
+        if hovered {
+            hoveredRightRow = .model
+            activeRightSubmenu = .model
+        } else if hoveredRightRow == .model {
+            hoveredRightRow = nil
+        }
+        updateModelSubmenuHoverState()
+    }
+
+    public func setModelSubmenuHovered(_ hovered: Bool) {
+        modelSubmenuHovered = hovered
+        rightSubmenuHovered = hovered
+        updateModelSubmenuHoverState()
+    }
+
+    public func setEffortSubmenuHovered(_ hovered: Bool) {
+        effortSubmenuHovered = hovered
+        updateModelSubmenuHoverState()
+    }
+
+    public func setRightRowHovered(_ row: OptionsRightSubmenu, hovered: Bool) {
+        if row == .model {
+            setModelRowHovered(hovered)
+            return
+        }
+        if hovered {
+            modelRowHovered = false
+            hoveredRightRow = row
+            activeRightSubmenu = row
+            isModelSubmenuOpen = false
+            inspectedSubmenuModelId = nil
+        } else if hoveredRightRow == row {
+            hoveredRightRow = nil
+        }
+        updateModelSubmenuHoverState()
+    }
+
+    public func setRightSubmenuHovered(_ hovered: Bool) {
+        rightSubmenuHovered = hovered
+        if activeRightSubmenu == .model || isModelSubmenuOpen {
+            modelSubmenuHovered = hovered
+        }
+        updateModelSubmenuHoverState()
+    }
+
+    public func closeModelSubmenu() {
+        modelSubmenuCloseTask?.cancel()
+        modelRowHovered = false
+        modelSubmenuHovered = false
+        effortSubmenuHovered = false
+        hoveredRightRow = nil
+        rightSubmenuHovered = false
+        inspectedSubmenuModelId = nil
+        isModelSubmenuOpen = false
+        activeRightSubmenu = nil
+    }
+
+    private func updateModelSubmenuHoverState() {
+        modelSubmenuCloseTask?.cancel()
+        if modelRowHovered || modelSubmenuHovered || effortSubmenuHovered {
+            activeRightSubmenu = .model
+            if !isModelSubmenuOpen {
+                inspectedSubmenuModelId = selectedAgentModelId
+                isModelSubmenuOpen = true
+            }
+        } else if let row = hoveredRightRow, row != .model {
+            isModelSubmenuOpen = false
+            inspectedSubmenuModelId = nil
+            activeRightSubmenu = row
+        } else if rightSubmenuHovered, activeRightSubmenu != nil {
+            // keep current right submenu open while pointer is inside it
+        } else {
+            modelSubmenuCloseTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 220_000_000)
+                guard !Task.isCancelled,
+                      !modelRowHovered,
+                      !modelSubmenuHovered,
+                      !effortSubmenuHovered,
+                      hoveredRightRow == nil,
+                      !rightSubmenuHovered else { return }
+                inspectedSubmenuModelId = nil
+                isModelSubmenuOpen = false
+                activeRightSubmenu = nil
+            }
+        }
+    }
+
+    public func setExplicitAgentMode(_ modeId: String?) {
+        selectedAgentModeId = modeId
+        objectWillChange.send()
+    }
+
+    public func setExplicitApprovalMode(_ approvalModeId: String?) {
+        selectedAgentApprovalModeId = approvalModeId
+        objectWillChange.send()
+    }
+
+    public func setExplicitAgentModel(_ modelId: String?) {
+        selectedAgentModelId = modelId
+        // Drop option values that don't exist on the new model
+        if let model = currentSessionCatalog?.model(id: modelId) {
+            let validIds = Set(model.options.map(\.id))
+            explicitSessionOptions = explicitSessionOptions.filter { validIds.contains($0.key) }
+        } else {
+            explicitSessionOptions = [:]
+        }
+        objectWillChange.send()
+    }
+
+    public func setExplicitOption(id: String, value: String?) {
+        if let value, !value.isEmpty {
+            explicitSessionOptions[id] = value
+            if id == "effort" || id == "thinking" {
+                thinkingEffort = Self.legacyEffortFromCatalog(value)
+            }
+        } else {
+            explicitSessionOptions.removeValue(forKey: id)
+        }
+        objectWillChange.send()
+    }
+
+    public func cycleEffortOption() {
+        guard let option = currentEffortOption, !option.choices.isEmpty else { return }
+        let current = explicitSessionOptions[option.id]
+            ?? option.defaultValue
+            ?? option.choices.first?.value
+        guard let current else { return }
+        let idx = option.choices.firstIndex(where: { $0.value == current }) ?? -1
+        let next = option.choices[(idx + 1) % option.choices.count]
+        setExplicitOption(id: option.id, value: next.value)
+    }
+
+    public var effortDisplayLabel: String {
+        guard let option = currentEffortOption else { return "" }
+        let value = explicitSessionOptions[option.id]
+        if value == nil {
+            return "\(option.label):默认"
+        }
+        let choice = option.choices.first(where: { $0.value == value })
+        return "\(option.label):\(choice?.label ?? value!)"
+    }
+
+    /// Payload for POST /api/chat — only includes explicitly picked keys.
+    public func buildExplicitSessionOptionsPayload() -> [String: Any]? {
+        var payload: [String: Any] = [:]
+        if let model = selectedAgentModelId, !model.isEmpty {
+            payload["model"] = model
+        }
+        if let mode = selectedAgentModeId, !mode.isEmpty {
+            payload["mode"] = mode
+        }
+        if let approvalMode = selectedAgentApprovalModeId,
+           !approvalMode.isEmpty,
+           approvalMode != "__cli_default__" {
+            payload["approvalMode"] = approvalMode
+        }
+        if !explicitSessionOptions.isEmpty {
+            payload["options"] = explicitSessionOptions
+        }
+        return payload.isEmpty ? nil : payload
+    }
+
+    private static func legacyEffortFromCatalog(_ value: String) -> String {
+        switch value {
+        case "minimal", "none": return "none"
+        case "low": return "low"
+        case "medium", "med": return "med"
+        case "high", "xhigh": return "high"
+        default: return value
+        }
+    }
+
+    public func applyDiscoveredAgents(_ agents: [DiscoveredAgentInfo], activeProviderId: String?, profiles: [AgentProfileInfo]) {
+        discoveredAgents = agents
+        agentProfiles = profiles
+        if let active = activeProviderId, !active.isEmpty {
+            let normalized = AppConfig.normalizeProviderId(active)
+            // Only adopt gateway active if local config is empty/unknown
+            let local = AppConfig.normalizeProviderId(config.activeProviderId)
+            if agents.contains(where: { $0.id == local }) == false,
+               agents.contains(where: { $0.id == normalized }) {
+                config.activeProviderId = normalized
+                config.save()
+            }
+        }
+        // Migrate legacy local id in place
+        let migrated = AppConfig.normalizeProviderId(config.activeProviderId)
+        if migrated != config.activeProviderId {
+            config.activeProviderId = migrated
+            config.save()
+        }
+        if let selectedMode = selectedAgentModeId,
+           let modes = currentSessionCatalog?.modes,
+           !modes.isEmpty,
+           !modes.contains(where: { $0.id == selectedMode }) {
+            selectedAgentModeId = nil
+        }
+        if let selectedApproval = selectedAgentApprovalModeId,
+           let approvalModes = currentSessionCatalog?.approvalModes,
+           !approvalModes.isEmpty,
+           !approvalModes.contains(where: { $0.id == selectedApproval }) {
+            selectedAgentApprovalModeId = nil
+        }
+        objectWillChange.send()
     }
 
     public func addCustomModel(_ modelId: String) {
-        let trimmed = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = AppConfig.normalizeProviderId(modelId)
         guard !trimmed.isEmpty else { return }
-        if !config.customModels.contains(trimmed) {
-            config.customModels.insert(trimmed, at: 0)
-        }
-        config.save()
-        objectWillChange.send()
+        setActiveProvider(trimmed)
     }
 
     public func removeCustomModel(_ modelId: String) {
-        let trimmed = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
-        config.customModels.removeAll(where: { $0 == trimmed })
-        config.save()
-        objectWillChange.send()
+        // External agent providers are fixed T1 set; removal is a no-op.
+        _ = modelId
     }
 
     /// Messages of the active session (empty when none).
@@ -468,9 +969,14 @@ public final class AgentState: ObservableObject {
         self.bloubState = state
     }
 
+    private var turnStartTimes: [UUID: Date] = [:]
+
     public func startThinking(sessionId: UUID? = nil) {
         if let sid = sessionId {
             runningSessionIds.insert(sid)
+            if turnStartTimes[sid] == nil {
+                turnStartTimes[sid] = Date()
+            }
             if activeSessionId == nil {
                 activeSessionId = sid
             }
@@ -484,8 +990,26 @@ public final class AgentState: ObservableObject {
     }
 
     public func finishThinking(sessionId: UUID? = nil) {
+        let targetSessionId = sessionId ?? activeSessionId
+        let elapsed: Double? = targetSessionId.flatMap { turnStartTimes.removeValue(forKey: $0) }
+            .map { max(0.1, Date().timeIntervalSince($0)) }
+
         if let sid = sessionId {
             runningSessionIds.remove(sid)
+        }
+        if let targetSessionId, let sIdx = chatSessions.firstIndex(where: { $0.id == targetSessionId }) {
+            for mIdx in chatSessions[sIdx].messages.indices {
+                for tIdx in chatSessions[sIdx].messages[mIdx].toolCalls.indices {
+                    if chatSessions[sIdx].messages[mIdx].toolCalls[tIdx].status == "running" {
+                        chatSessions[sIdx].messages[mIdx].toolCalls[tIdx].status = "completed"
+                    }
+                }
+            }
+            if let elapsed,
+               let lastAssistantIdx = chatSessions[sIdx].messages.lastIndex(where: { $0.role == "assistant" }) {
+                chatSessions[sIdx].messages[lastAssistantIdx].workDuration = elapsed
+                saveSessionsToDisk()
+            }
         }
         if runningSessionIds.isEmpty {
             self.isThinking = false
@@ -557,6 +1081,107 @@ public final class AgentState: ObservableObject {
         }
 
         saveSessionsToDisk()
+    }
+
+    /// Update thinking process on the active or streaming assistant message.
+    public func updateThinking(
+        sessionId: UUID,
+        content: String,
+        duration: Double = 0.0,
+        isComplete: Bool = false
+    ) {
+        ensureActiveSession(targetId: sessionId)
+        guard let idx = chatSessions.firstIndex(where: { $0.id == sessionId }) else { return }
+
+        // If the last assistant message already has content, this thinking belongs to the next phase after intermediate text!
+        let shouldCreateNew: Bool = {
+            guard !streamingSegmentSealed else { return true }
+            guard let last = chatSessions[idx].messages.last else { return true }
+            guard last.role == "assistant" else { return true }
+            return !last.content.isEmpty
+        }()
+
+        if !shouldCreateNew, let lastIdx = chatSessions[idx].messages.indices.last {
+            chatSessions[idx].messages[lastIdx].thinking = ThinkingProcess(
+                content: content,
+                duration: duration,
+                isComplete: isComplete
+            )
+            chatSessions[idx].updatedAt = Date()
+        } else {
+            streamingSegmentSealed = false
+            let msg = ChatMessage(
+                role: "assistant",
+                content: "",
+                thinking: ThinkingProcess(content: content, duration: duration, isComplete: isComplete)
+            )
+            chatSessions[idx].messages.append(msg)
+            chatSessions[idx].updatedAt = Date()
+        }
+        saveSessionsToDisk()
+    }
+
+    /// Upsert tool call on the active or streaming assistant message.
+    public func upsertToolCall(
+        sessionId: UUID,
+        callId: String,
+        tool: String,
+        summary: String,
+        status: String,
+        duration: Double = 0.0,
+        output: String? = nil
+    ) {
+        ensureActiveSession(targetId: sessionId)
+        guard let idx = chatSessions.firstIndex(where: { $0.id == sessionId }) else { return }
+
+        // If the last assistant message already has content, this tool call belongs to the next phase after intermediate text!
+        let shouldCreateNew: Bool = {
+            guard !streamingSegmentSealed else { return true }
+            guard let last = chatSessions[idx].messages.last else { return true }
+            guard last.role == "assistant" else { return true }
+            if last.toolCalls.contains(where: { $0.id == callId }) { return false }
+            return !last.content.isEmpty
+        }()
+
+        let targetMsgIdx: Int
+        if !shouldCreateNew, let lastIdx = chatSessions[idx].messages.indices.last {
+            targetMsgIdx = lastIdx
+        } else {
+            streamingSegmentSealed = false
+            let msg = ChatMessage(role: "assistant", content: "")
+            chatSessions[idx].messages.append(msg)
+            targetMsgIdx = chatSessions[idx].messages.count - 1
+        }
+
+        if let toolIdx = chatSessions[idx].messages[targetMsgIdx].toolCalls.firstIndex(where: { $0.id == callId }) {
+            chatSessions[idx].messages[targetMsgIdx].toolCalls[toolIdx].status = status
+            chatSessions[idx].messages[targetMsgIdx].toolCalls[toolIdx].summary = summary.isEmpty ? chatSessions[idx].messages[targetMsgIdx].toolCalls[toolIdx].summary : summary
+            if duration > 0 {
+                chatSessions[idx].messages[targetMsgIdx].toolCalls[toolIdx].duration = duration
+            }
+            if let out = output {
+                chatSessions[idx].messages[targetMsgIdx].toolCalls[toolIdx].output = out
+            }
+        } else {
+            let item = ToolCallItem(
+                id: callId,
+                tool: tool,
+                summary: summary,
+                status: status,
+                duration: duration,
+                output: output
+            )
+            chatSessions[idx].messages[targetMsgIdx].toolCalls.append(item)
+        }
+        chatSessions[idx].updatedAt = Date()
+        saveSessionsToDisk()
+
+        // Also keep task list in sync
+        if status == "running" {
+            upsertToolTask(callId: callId, tool: tool, command: summary)
+        } else {
+            finishToolTask(callId: callId, result: output ?? "", isError: status == "failed")
+        }
     }
 
     public func upsertToolTask(callId: String, tool: String, command: String) {
@@ -641,7 +1266,253 @@ public final class AgentState: ObservableObject {
                 chatSessions[idx].title = Self.makeTitle(from: titleSource)
             }
         }
+        if chatSessions[idx].providerId == nil {
+            chatSessions[idx].providerId = AppConfig.normalizeProviderId(config.activeProviderId)
+        }
         saveSessionsToDisk()
+    }
+
+    /// Updates a session with metadata/title emitted by the underlying agent CLI.
+    public func applySessionMeta(
+        sessionId: UUID,
+        providerId: String?,
+        providerSessionId: String?,
+        title: String?
+    ) {
+        guard let idx = chatSessions.firstIndex(where: { $0.id == sessionId }) else { return }
+        var changed = false
+
+        if let providerId, !providerId.isEmpty {
+            let normalized = AppConfig.normalizeProviderId(providerId)
+            if chatSessions[idx].providerId != normalized {
+                chatSessions[idx].providerId = normalized
+                changed = true
+            }
+        }
+
+        if let providerSessionId, !providerSessionId.isEmpty,
+           chatSessions[idx].providerSessionId != providerSessionId {
+            chatSessions[idx].providerSessionId = providerSessionId
+            changed = true
+        }
+
+        if let title {
+            let cleanTitle = Self.makeTitle(from: title)
+            if !cleanTitle.isEmpty, cleanTitle != "新对话", chatSessions[idx].title != cleanTitle {
+                chatSessions[idx].title = cleanTitle
+                changed = true
+            }
+        }
+
+        if changed {
+            saveSessionsToDisk()
+        }
+    }
+
+    public static let internalTitleGenPromptPrefix = "Generate a concise 4-10 word conversation title"
+
+    public static func isInternalHelperSession(_ session: ChatSession) -> Bool {
+        if let firstUser = session.messages.first(where: { $0.role == "user" }) {
+            let trimmed = firstUser.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix(internalTitleGenPromptPrefix) ||
+               trimmed.hasPrefix("\"\(internalTitleGenPromptPrefix)") {
+                return true
+            }
+        }
+        let trimmedPreview = session.preview.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedPreview.hasPrefix(internalTitleGenPromptPrefix) ||
+            trimmedPreview.hasPrefix("\"\(internalTitleGenPromptPrefix)")
+    }
+
+    /// Automatically sync detected external agent conversations (Codex, Claude Code, OpenCode) into local chatSessions.
+    /// When `activeIdsByProvider` is supplied, any previously synced session whose `providerSessionId` is no longer present
+    /// in its provider's unarchived/non-deleted ID set is removed.
+    @discardableResult
+    public func mergeExternalAgentSessions(
+        _ detected: [ExternalAgentSessionPayload],
+        activeIdsByProvider: [String: Set<String>]? = nil
+    ) -> Int {
+        var changedCount = 0
+        let isoFormatter = ISO8601DateFormatter()
+        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fallbackIso = ISO8601DateFormatter()
+
+        let beforeHelperPurge = chatSessions.count
+        chatSessions.removeAll { Self.isInternalHelperSession($0) }
+        changedCount += (beforeHelperPurge - chatSessions.count)
+
+        if let activeIdsByProvider, !activeIdsByProvider.isEmpty {
+            let beforeCount = chatSessions.count
+            chatSessions.removeAll { session in
+                guard let psid = session.providerSessionId?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !psid.isEmpty,
+                      let rawPid = session.providerId?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !rawPid.isEmpty else {
+                    return false
+                }
+                let normPid = AppConfig.normalizeProviderId(rawPid)
+                guard let activeSet = activeIdsByProvider[normPid] else {
+                    return false
+                }
+                if activeSet.contains(psid) || isSessionRunning(session.id) {
+                    return false
+                }
+                return true
+            }
+            let removed = beforeCount - chatSessions.count
+            if removed > 0 {
+                changedCount += removed
+                if let activeId = activeSessionId, !chatSessions.contains(where: { $0.id == activeId }) {
+                    activeSessionId = nil
+                    if chatPane == .thread {
+                        chatPane = .list
+                    }
+                    saveActiveSessionId()
+                }
+            }
+        }
+
+        for item in detected {
+            let psid = item.providerSessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !psid.isEmpty else { continue }
+            if let firstUser = item.messages.first(where: { $0.role.lowercased() == "user" })?.content
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               firstUser.hasPrefix(Self.internalTitleGenPromptPrefix) {
+                continue
+            }
+
+            let sessionDate: Date
+            if let up = item.updatedAt, up > 0 {
+                sessionDate = Date(timeIntervalSince1970: up / 1000.0)
+            } else {
+                sessionDate = Date()
+            }
+
+            func processRichness(_ msgs: [ChatMessage]) -> Int {
+                msgs.reduce(0) { sum, m in
+                    sum + (m.thinking != nil ? 1 : 0) + (m.toolCalls.isEmpty ? 0 : 1 + m.toolCalls.count)
+                }
+            }
+
+            let convertedMessages: [ChatMessage] = item.messages.compactMap { msg in
+                let content = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                let tools = msg.toolCalls ?? []
+                guard !content.isEmpty || msg.thinking != nil || !tools.isEmpty else { return nil }
+                let role = msg.role.lowercased() == "assistant" ? "assistant" : "user"
+                let msgDate: Date
+                if let ts = msg.timestamp, let d = isoFormatter.date(from: ts) ?? fallbackIso.date(from: ts) {
+                    msgDate = d
+                } else {
+                    msgDate = sessionDate
+                }
+                return ChatMessage(
+                    id: UUID(),
+                    role: role,
+                    content: content,
+                    timestamp: msgDate,
+                    isError: false,
+                    isNarration: false,
+                    attachments: [],
+                    thinking: msg.thinking,
+                    toolCalls: tools,
+                    workDuration: msg.workDuration
+                )
+            }
+
+            let cleanTitle = Self.makeTitle(from: item.title)
+            let normProvider = AppConfig.normalizeProviderId(item.providerId)
+            let cleanCwd = item.cwd?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let effectiveCwd = (cleanCwd?.isEmpty == false) ? cleanCwd : nil
+
+            if let idx = chatSessions.firstIndex(where: { $0.providerSessionId == psid }) {
+                var updated = false
+                let currentTitle = chatSessions[idx].title.trimmingCharacters(in: .whitespacesAndNewlines)
+                let firstUser = convertedMessages.first(where: { $0.role == "user" })?.content
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    ?? chatSessions[idx].messages.first(where: { $0.role == "user" })?.content
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    ?? ""
+                let rawPromptTitle = firstUser.isEmpty ? "" : Self.makeTitle(from: firstUser)
+                let isCurrentPlaceholder = currentTitle.isEmpty ||
+                    currentTitle == "新对话" ||
+                    currentTitle == "Codex 对话" ||
+                    currentTitle == "Claude Code 对话" ||
+                    currentTitle == "OpenCode 对话" ||
+                    currentTitle.lowercased().hasPrefix("new session") ||
+                    (!rawPromptTitle.isEmpty && currentTitle == rawPromptTitle)
+                let isNewCleanGeneric = cleanTitle.isEmpty ||
+                    cleanTitle == "新对话" ||
+                    cleanTitle == "Codex 对话" ||
+                    cleanTitle == "Claude Code 对话" ||
+                    cleanTitle == "OpenCode 对话" ||
+                    cleanTitle.lowercased().hasPrefix("new session") ||
+                    (!rawPromptTitle.isEmpty && cleanTitle == rawPromptTitle)
+                if isCurrentPlaceholder && !isNewCleanGeneric && currentTitle != cleanTitle {
+                    chatSessions[idx].title = cleanTitle
+                    updated = true
+                }
+                let existingMsgs = chatSessions[idx].messages
+                let newRichness = processRichness(convertedMessages)
+                let existingRichness = processRichness(existingMsgs)
+                let hasDuplicateAdjacentUser = zip(existingMsgs, existingMsgs.dropFirst()).contains {
+                    $0.role == "user" && $1.role == "user" && $0.content == $1.content
+                }
+                let shouldUpgradeProcess =
+                    (existingRichness == 0 && newRichness > 0) ||
+                    (newRichness > existingRichness && (convertedMessages.count >= existingMsgs.count || hasDuplicateAdjacentUser))
+                let shouldDeduplicate = existingRichness == 0 && newRichness == 0 && hasDuplicateAdjacentUser && !convertedMessages.isEmpty
+                let shouldAppendMore = convertedMessages.count > existingMsgs.count && newRichness >= existingRichness
+
+                if shouldUpgradeProcess || shouldDeduplicate || shouldAppendMore {
+                    var merged = convertedMessages
+                    for i in 0..<min(merged.count, existingMsgs.count) {
+                        if merged[i].role == existingMsgs[i].role {
+                            if merged[i].thinking == nil, let oldThinking = existingMsgs[i].thinking {
+                                merged[i].thinking = oldThinking
+                            }
+                            if merged[i].toolCalls.isEmpty, !existingMsgs[i].toolCalls.isEmpty {
+                                merged[i].toolCalls = existingMsgs[i].toolCalls
+                            }
+                            if merged[i].workDuration == nil, let oldDur = existingMsgs[i].workDuration {
+                                merged[i].workDuration = oldDur
+                            }
+                        }
+                    }
+                    chatSessions[idx].messages = merged
+                    chatSessions[idx].updatedAt = sessionDate
+                    updated = true
+                }
+                if chatSessions[idx].providerId?.isEmpty ?? true {
+                    chatSessions[idx].providerId = normProvider
+                    updated = true
+                }
+                if chatSessions[idx].cwd == nil, let effectiveCwd {
+                    chatSessions[idx].cwd = effectiveCwd
+                    updated = true
+                }
+                if updated {
+                    changedCount += 1
+                }
+            } else {
+                let newSession = ChatSession(
+                    id: UUID(),
+                    title: cleanTitle.isEmpty ? "新对话" : cleanTitle,
+                    messages: convertedMessages,
+                    updatedAt: sessionDate,
+                    providerId: normProvider,
+                    providerSessionId: psid,
+                    cwd: effectiveCwd
+                )
+                chatSessions.append(newSession)
+                changedCount += 1
+            }
+        }
+
+        if changedCount > 0 {
+            chatSessions.sort { $0.updatedAt > $1.updatedAt }
+            saveSessionsToDisk(immediate: true)
+        }
+        return changedCount
     }
 
     /// Continue the current session thread (create one if missing).
@@ -657,7 +1528,10 @@ public final class AgentState: ObservableObject {
         conversationCustomHeight = nil
         streamingResponse = ""
         currentNarration = ""
-        var session = ChatSession()
+        var session = ChatSession(
+            providerId: AppConfig.normalizeProviderId(config.activeProviderId),
+            cwd: config.workspacePath
+        )
         if let titleHint, !titleHint.isEmpty {
             session.title = Self.makeTitle(from: titleHint)
         }
@@ -669,9 +1543,13 @@ public final class AgentState: ObservableObject {
     }
 
     public func openSession(_ id: UUID) {
-        guard chatSessions.contains(where: { $0.id == id }) else { return }
+        guard let session = chatSessions.first(where: { $0.id == id }) else { return }
         activeSessionId = id
         chatPane = .thread
+        if let pid = session.providerId, !pid.isEmpty,
+           AppConfig.normalizeProviderId(pid) != AppConfig.normalizeProviderId(config.activeProviderId) {
+            setActiveProvider(pid)
+        }
         saveActiveSessionId()
     }
 
@@ -751,7 +1629,7 @@ public final class AgentState: ObservableObject {
         saveSessionsToDisk(immediate: true)
     }
 
-    private static func makeTitle(from content: String) -> String {
+    public static func makeTitle(from content: String) -> String {
         let text = content.replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return "新对话" }

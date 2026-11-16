@@ -31,4 +31,24 @@ public enum OpenCodeTheme {
     public static let radiusSm: CGFloat = 4 // --radius-sm: 0.25rem
     public static let radiusMd: CGFloat = 6 // --radius-md: 0.375rem
     public static let radiusDock: CGFloat = 12 // dock-surface.css
+
+    // Unified 4-step typographic scale matching the 13pt composer bar (heatmap keeps its own small scale)
+    public enum Typography {
+        public static let bodySize: CGFloat = 13.0
+        public static let uiSize: CGFloat = 12.0
+        public static let monoSize: CGFloat = 12.0
+        public static let microSize: CGFloat = 11.0
+
+        public static let body = Font.system(size: bodySize, weight: .regular)
+        public static let bodyMedium = Font.system(size: bodySize, weight: .medium)
+        public static let ui = Font.system(size: uiSize, weight: .regular)
+        public static let uiMedium = Font.system(size: uiSize, weight: .medium)
+        public static let uiSemibold = Font.system(size: uiSize, weight: .semibold)
+        public static let mono = Font.system(size: monoSize, weight: .regular, design: .monospaced)
+        public static let monoMedium = Font.system(size: monoSize, weight: .medium, design: .monospaced)
+        public static let monoCompact = Font.system(size: 11.5, weight: .regular, design: .monospaced)
+        public static let micro = Font.system(size: microSize, weight: .medium)
+        public static let microSemibold = Font.system(size: microSize, weight: .semibold)
+        public static let microMono = Font.system(size: microSize, weight: .regular, design: .monospaced)
+    }
 }

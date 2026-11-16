@@ -1,0 +1,435 @@
+import http from 'http';
+import path from 'path';
+import fs from 'fs';
+import os from 'os';
+import express, { Request, Response } from 'express';
+import cors from 'cors';
+import { WebSocketServer, WebSocket } from 'ws';
+import {
+  HealthResponse,
+  AgentsListResponse,
+  ChatRequestBody,
+  ConfirmRequestBody,
+  ConfirmResponse,
+  CancelRequestBody,
+  CancelResponse,
+  SessionOptionsRequestBody,
+  AgentProfile,
+  DiscoveredAgent,
+  SseEvent,
+} from '../../shared/protocol.js';
+import { AgentDiscoveryService } from './discovery/agents.js';
+import { LocalTelemetryAggregator } from './telemetry/aggregator.js';
+import { PtyMultiplexer } from './multiplexer/pty.js';
+import { GitWorktreeManager } from './session/worktree.js';
+import { SessionManager } from './session/manager.js';
+import { generateAgentSessionTitle } from './session/sessionTitle.js';
+import { detectAgentSessions, detectAgentSessionsWithMeta } from './session/agentSessionHarvester.js';
+import {
+  getAgentSessionOptionCatalog,
+  normalizeProviderId,
+  setRuntimeSessionOptionCatalog,
+} from './discovery/sessionOptionCatalog.js';
+import { discoverSessionOptions } from './discovery/sessionOptionDiscovery.js';
+
+const PORT = parseInt(process.env.PORT || '4096', 10);
+const HOST = '127.0.0.1';
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: '50mb' }));
+
+
+
+const server = http.createServer(app);
+const wss = new WebSocketServer({ noServer: true });
+
+// Services
+const discoveryService = new AgentDiscoveryService();
+const telemetryAggregator = new LocalTelemetryAggregator();
+const ptyMultiplexer = new PtyMultiplexer();
+const worktreeManager = new GitWorktreeManager();
+const sessionManager = new SessionManager(discoveryService, ptyMultiplexer, worktreeManager);
+const SETTINGS_FILE = path.join(os.homedir(), '.cache', 'notch-agent', 'settings.json');
+
+// 1. Health (instant liveness check — never block on CLI discovery)
+app.get('/health', (_req: Request, res: Response) => {
+  const cached = discoveryService.getCachedAgents();
+  const availableCount = cached ? cached.filter((a) => a.isAvailable).length : 0;
+
+  const payload: HealthResponse = {
+    status: 'ok',
+    uptime: Math.floor(process.uptime()),
+    version: '2.0.0',
+    activeSessions: sessionManager.getActiveSessionsCount(),
+    detectedAgentsCount: availableCount,
+  };
+  res.json(payload);
+});
+
+function loadSettingsFile(): Record<string, unknown> {
+  try {
+    if (fs.existsSync(SETTINGS_FILE)) {
+      return JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+    }
+  } catch {}
+  return {};
+}
+
+function hydrateProfilesFromSettings(): void {
+  const settings = loadSettingsFile();
+  const profiles = Array.isArray(settings.agentProfiles)
+    ? (settings.agentProfiles as AgentProfile[])
+    : [];
+  sessionManager.setAgentProfiles(profiles);
+}
+
+async function expandAgentsWithProfiles(agents: DiscoveredAgent[]): Promise<DiscoveredAgent[]> {
+  const profiles = sessionManager.getAgentProfiles();
+  const expanded = [...agents];
+  for (const profile of profiles) {
+    const base = agents.find((a) => a.id === normalizeProviderId(profile.baseAgentId));
+    if (!base) continue;
+    let sessionOptions = getAgentSessionOptionCatalog(base.id) || base.sessionOptions;
+    let sessionOptionsSource = base.sessionOptionsSource;
+    if (profile.command && (!sessionOptions || sessionOptions.models.length === 0)) {
+      try {
+        const discovered = await discoverSessionOptions(base.id, profile.command);
+        if (discovered.catalog.models.length > 0 || !sessionOptions) {
+          sessionOptions = discovered.catalog;
+          sessionOptionsSource = discovered.source;
+          setRuntimeSessionOptionCatalog(base.id, discovered.catalog);
+        }
+      } catch {}
+    }
+    expanded.push({
+      ...base,
+      id: profile.id,
+      name: profile.label || `${base.name} (${profile.id})`,
+      tag: 'Profile',
+      isAvailable: Boolean(profile.command || base.isAvailable),
+      isProfile: true,
+      baseAgentId: base.id,
+      sessionOptions,
+      sessionOptionsSource,
+      binaryPath: profile.command || base.binaryPath,
+    });
+  }
+  return expanded;
+}
+
+// 2. Discover Agents
+app.get('/api/agents', async (req: Request, res: Response) => {
+  const force = req.query.force === 'true';
+  hydrateProfilesFromSettings();
+  const agents = await discoveryService.discoverAgents(force);
+  const expanded = await expandAgentsWithProfiles(agents);
+  const settings = loadSettingsFile();
+  const configuredId =
+    typeof settings.activeProviderId === 'string'
+      ? normalizeProviderId(settings.activeProviderId)
+      : '';
+  const firstAvailable = expanded.find((a) => a.isAvailable);
+  const activeProviderId =
+    (configuredId && expanded.some((a) => a.id === configuredId) ? configuredId : '') ||
+    (firstAvailable ? firstAvailable.id : 'claude-code');
+
+  const payload: AgentsListResponse = {
+    activeProviderId,
+    agents: expanded,
+    profiles: sessionManager.getAgentProfiles(),
+  };
+  res.json(payload);
+});
+
+// 2b. Providers list & doctor test for UI settings
+app.get('/api/providers', async (req: Request, res: Response) => {
+  const force = req.query.force === 'true';
+  const agents = await discoveryService.discoverAgents(force);
+  res.json({
+    ok: true,
+    providers: agents.map((a) => ({
+      id: a.id,
+      name: a.name,
+      available: a.isAvailable,
+      path: a.binaryPath,
+      version: a.version,
+    })),
+  });
+});
+
+app.post('/api/test-provider', async (req: Request, res: Response) => {
+  const providerId = normalizeProviderId((req.body?.providerId as string) || '');
+  const agents = await discoveryService.discoverAgents(false);
+  const profiles = sessionManager.getAgentProfiles();
+  const profile = profiles.find((p) => p.id === providerId || p.id.toLowerCase() === providerId);
+  const lookupId = profile ? normalizeProviderId(profile.baseAgentId) : providerId;
+  const matched = agents.find(
+    (a) =>
+      a.id.toLowerCase() === lookupId ||
+      a.name.toLowerCase().includes(lookupId) ||
+      lookupId.includes(a.id.toLowerCase())
+  );
+  if (matched && matched.isAvailable) {
+    res.json({ ok: true, version: matched.version, binaryPath: profile?.command || matched.binaryPath });
+  } else if (matched) {
+    res.json({ ok: false, error: `${matched.name} 已发现但未就绪: ${matched.binaryPath}` });
+  } else {
+    res.json({ ok: false, error: `未在本机 PATH 或常用路径检测到 ${providerId} CLI` });
+  }
+});
+
+// 2c. Mid-session option apply (model / effort slash commands)
+app.post('/api/session-options', async (req: Request, res: Response) => {
+  const body = req.body as SessionOptionsRequestBody;
+  if (!body?.sessionId || !body.sessionOptions) {
+    res.status(400).json({ error: 'Missing sessionId or sessionOptions' });
+    return;
+  }
+  const result = await sessionManager.applySessionOptions(body.sessionId, body.sessionOptions);
+  res.json(result);
+});
+
+// 3. Telemetry Heatmap
+app.get('/api/telemetry/heatmap', async (req: Request, res: Response) => {
+  const weeksParam = parseInt(req.query.weeks as string, 10);
+  const weeks = isNaN(weeksParam) || weeksParam <= 0 ? 22 : weeksParam;
+
+  try {
+    const data = await telemetryAggregator.getHeatmap(weeks);
+    res.json(data);
+  } catch (err: any) {
+    console.error('[Gateway] Failed to aggregate telemetry:', err);
+    res.status(500).json({ error: err.message || 'Failed to aggregate telemetry' });
+  }
+});
+
+// 4. Chat SSE Stream
+app.post('/api/chat', async (req: Request, res: Response) => {
+  const body = req.body as ChatRequestBody;
+
+  if (!body || !body.prompt) {
+    res.status(400).json({ error: 'Missing prompt in request body' });
+    return;
+  }
+
+  telemetryAggregator.clearCache();
+
+  const sessionId = body.sessionId || `sess-${Date.now()}`;
+  body.sessionId = sessionId;
+
+  // Set SSE Headers
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  let isClientConnected = true;
+  res.on('close', () => {
+    isClientConnected = false;
+  });
+
+  const sendSse = (event: SseEvent) => {
+    if (!isClientConnected) return;
+    try {
+      const data = `data: ${JSON.stringify(event)}\n\n`;
+      res.write(data);
+    } catch {}
+  };
+
+  try {
+    await sessionManager.startChat(body, sendSse);
+  } catch (err: any) {
+    console.error(`[Gateway] Error during chat session ${sessionId}:`, err);
+    sendSse({
+      type: 'error',
+      message: err.message || 'Agent chat error',
+    });
+    sendSse({ type: 'done' });
+  } finally {
+    // Close SSE so the client finishes the turn and can send the next prompt.
+    try {
+      if (isClientConnected) res.end();
+    } catch {}
+  }
+});
+
+// 5. Confirm Tool / Command
+app.post('/api/confirm', async (req: Request, res: Response) => {
+  const body = req.body as ConfirmRequestBody;
+  if (!body || !body.confirmationId) {
+    res.status(400).json({ error: 'Missing confirmationId' });
+    return;
+  }
+
+  const success = await sessionManager.confirm(body);
+  const response: ConfirmResponse = {
+    success,
+    confirmationId: body.confirmationId,
+    approved: Boolean(body.approved),
+  };
+  res.json(response);
+});
+
+// 6. Cancel Session
+app.post('/api/cancel', async (req: Request, res: Response) => {
+  const body = req.body as CancelRequestBody;
+  const success = await sessionManager.cancel(body?.sessionId);
+  const response: CancelResponse = {
+    success,
+    sessionId: body?.sessionId,
+  };
+  res.json(response);
+});
+
+// 6b. Generate / Resolve Agent Session Title
+app.post('/api/session/title', async (req: Request, res: Response) => {
+  const body = (req.body || {}) as {
+    providerId?: string;
+    providerSessionId?: string;
+    userPrompt?: string;
+    assistantReply?: string;
+  };
+  const providerId = typeof body.providerId === 'string' ? body.providerId : '';
+  const agents = await discoveryService.discoverAgents(false);
+  const agent = agents.find((a) => a.id === providerId || a.baseAgentId === providerId);
+  const primaryProviderId = agent?.baseAgentId || providerId;
+  const fallbackProviders = agents
+    .filter((a) => Boolean(a.binaryPath) && (a.baseAgentId || a.id) !== primaryProviderId)
+    .map((a) => ({ providerId: a.baseAgentId || a.id, binaryPath: a.binaryPath as string }))
+    .sort((a, b) => (a.providerId === 'codex' ? -1 : b.providerId === 'codex' ? 1 : 0));
+  const title = await generateAgentSessionTitle({
+    providerId: primaryProviderId,
+    providerSessionId: body.providerSessionId,
+    binaryPath: agent?.binaryPath,
+    fallbackProviders,
+    userPrompt: body.userPrompt,
+    assistantReply: body.assistantReply,
+  });
+  res.json({ title: title ?? null });
+});
+
+// 6c. Harvest / Auto-detect External Agent Sessions
+app.get('/api/agent-sessions', async (req: Request, res: Response) => {
+  const workspacePath = typeof req.query.workspace === 'string' ? req.query.workspace : undefined;
+  const providerId = typeof req.query.providerId === 'string' ? req.query.providerId : undefined;
+  const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 50;
+  try {
+    let providerIds: string[] | undefined = providerId ? [providerId] : undefined;
+    if (!providerIds) {
+      const agents = await discoveryService.discoverAgents(false);
+      const installed = agents.filter((a) => Boolean(a.binaryPath)).map((a) => a.id);
+      if (installed.length > 0) {
+        providerIds = installed;
+      }
+    }
+    const result = await detectAgentSessionsWithMeta({
+      workspacePath,
+      providerIds,
+      limit: Number.isFinite(limit) ? limit : 50,
+    });
+    res.json({ sessions: result.sessions, activeIdsByProvider: result.activeIdsByProvider });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message, sessions: [] });
+  }
+});
+
+app.post('/api/agent-sessions/detect', async (req: Request, res: Response) => {
+  const body = req.body || {};
+  const workspacePath = typeof body.workspacePath === 'string' ? body.workspacePath : undefined;
+  const providerIds = Array.isArray(body.providerIds) ? body.providerIds : undefined;
+  const limit = body.limit ? parseInt(String(body.limit), 10) : 50;
+  try {
+    const result = await detectAgentSessionsWithMeta({
+      workspacePath,
+      providerIds,
+      limit: Number.isFinite(limit) ? limit : 50,
+    });
+    res.json({ sessions: result.sessions, activeIdsByProvider: result.activeIdsByProvider });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message, sessions: [] });
+  }
+});
+
+// 7. Active Sessions List
+app.get('/api/sessions', (_req: Request, res: Response) => {
+  res.json({ sessions: sessionManager.getAllSessions() });
+});
+
+// 8. Settings Management
+app.get('/api/settings', (_req: Request, res: Response) => {
+  const data = loadSettingsFile();
+  if (Object.keys(data).length > 0) {
+    return res.json(data);
+  }
+  res.json({
+    activeProviderId: 'claude-code',
+    workspacePath: process.cwd(),
+    globalHotkey: '⌥Space',
+    mascotShape: 'squircle',
+    soundEnabled: true,
+    autoExpandOnHover: true,
+    defaultExecutionMode: 'act',
+    defaultThinkingEffort: 'med',
+    securitySandboxLevel: 'standard',
+    agentProfiles: [],
+  });
+});
+
+app.post('/api/settings', (req: Request, res: Response) => {
+  try {
+    const dir = path.dirname(SETTINGS_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const body = req.body || {};
+    if (typeof body.activeProviderId === 'string') {
+      body.activeProviderId = normalizeProviderId(body.activeProviderId);
+    }
+    const existing = loadSettingsFile();
+    const merged = { ...existing, ...body };
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(merged, null, 2), 'utf8');
+    if (Array.isArray(merged.agentProfiles)) {
+      sessionManager.setAgentProfiles(merged.agentProfiles as AgentProfile[]);
+    }
+    res.json({ success: true, settings: merged });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to save settings' });
+  }
+});
+
+// WebSocket Upgrade Handling: /ws/pty/:sessionId
+server.on('upgrade', (request, socket, head) => {
+  const url = request.url || '';
+  const match = url.match(/^\/ws\/pty\/([^/?#]+)/);
+
+  if (match) {
+    const sessionId = decodeURIComponent(match[1]);
+    wss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
+      ptyMultiplexer.attachWebSocket(sessionId, ws);
+    });
+  } else {
+    socket.destroy();
+  }
+});
+
+// Graceful Teardown
+const shutdown = async () => {
+  console.log('\n🛑 [Gateway] Gracefully shutting down daemon...');
+  await sessionManager.teardownAll();
+  ptyMultiplexer.killAllSessions('SIGTERM');
+  server.close(() => {
+    console.log('✅ [Gateway] Server stopped.');
+    process.exit(0);
+  });
+  setTimeout(() => {
+    process.exit(0);
+  }, 3000);
+};
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+server.listen(PORT, HOST, () => {
+  console.log(`🚀 [NotchAgent Gateway] Listening on http://${HOST}:${PORT}`);
+  console.log(`🔌 [NotchAgent Gateway] WebSocket PTY on ws://${HOST}:${PORT}/ws/pty/:sessionId`);
+});

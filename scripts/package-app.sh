@@ -4,8 +4,8 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "📦 Building agent runtime bundle..."
-(cd agent && npm install && npm run build)
+echo "📦 Building gateway daemon bundle..."
+(cd gateway && npm run build)
 
 echo "📦 Building NotchAgent release binary..."
 swift build -c release
@@ -21,25 +21,24 @@ rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR"
 mkdir -p "$RESOURCES_DIR/bloub"
 mkdir -p "$RESOURCES_DIR/opencode-ui"
-mkdir -p "$RESOURCES_DIR/agent"
+mkdir -p "$RESOURCES_DIR/agent-icons"
+mkdir -p "$RESOURCES_DIR/terminal"
+mkdir -p "$RESOURCES_DIR/gateway"
 mkdir -p "$RESOURCES_DIR/skills"
 
 cp .build/release/NotchAgent "$MACOS_DIR/NotchAgent"
 chmod +x "$MACOS_DIR/NotchAgent"
 
-cp .build/release/mac-control-mcp "$MACOS_DIR/mac-control-mcp"
-chmod +x "$MACOS_DIR/mac-control-mcp"
-
-# Keep ~/.local/bin in sync for mcp.json / external MCP clients.
-mkdir -p "$HOME/.local/bin"
-cp .build/release/mac-control-mcp "$HOME/.local/bin/mac-control-mcp"
-chmod +x "$HOME/.local/bin/mac-control-mcp"
-
 cp -R Sources/NotchAgent/Resources/bloub/* "$RESOURCES_DIR/bloub/"
 cp -R Sources/NotchAgent/Resources/opencode-ui/* "$RESOURCES_DIR/opencode-ui/"
+cp -R Sources/NotchAgent/Resources/agent-icons/* "$RESOURCES_DIR/agent-icons/"
+cp -R Sources/NotchAgent/Resources/terminal/* "$RESOURCES_DIR/terminal/"
 find .build -name "NotchAgent_NotchAgent.bundle" -exec cp -R {} "$RESOURCES_DIR/" \; 2>/dev/null || true
-cp agent/dist/index.cjs "$RESOURCES_DIR/agent/index.cjs"
-cp -R skills/* "$RESOURCES_DIR/skills/"
+cp gateway/dist/index.cjs "$RESOURCES_DIR/gateway/index.cjs"
+cp -R gateway/node_modules "$RESOURCES_DIR/gateway/node_modules"
+if [ -d skills ] && [ -n "$(ls -A skills 2>/dev/null)" ]; then
+  cp -R skills/* "$RESOURCES_DIR/skills/"
+fi
 
 cat <<EOF > "$CONTENTS_DIR/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -55,9 +54,9 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>2.0.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSUIElement</key>

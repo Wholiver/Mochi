@@ -1,0 +1,1306 @@
+/**
+ * Live per-agent session option discovery.
+ * Prefers CLI output / on-disk CLI caches. Never invents model ids.
+ */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { execFile, spawn } from 'child_process';
+import { promisify } from 'util';
+import type {
+  AgentModeOption,
+  AgentSessionOptionCatalog,
+  CatalogModel,
+  CatalogOption,
+  CatalogOptionChoice,
+} from '../../../shared/protocol.js';
+import { normalizeProviderId } from './sessionOptionCatalog.js';
+
+const execFileAsync = promisify(execFile);
+
+export type SessionOptionsSource = 'live' | 'cache' | 'help' | 'empty';
+
+export interface DiscoveredSessionOptions {
+  catalog: AgentSessionOptionCatalog;
+  source: SessionOptionsSource;
+}
+
+function effortChoices(values: string[]): CatalogOptionChoice[] {
+  const labels: Record<string, string> = {
+    none: '无',
+    minimal: 'Minimal',
+    low: 'Low',
+    medium: 'Medium',
+    med: '中',
+    high: 'High',
+    xhigh: 'Extra high',
+    max: 'Max',
+    ultra: 'Ultra',
+  };
+  return values.map((value) => ({ value, label: labels[value] || value }));
+}
+
+function makeEffortOption(
+  choices: string[],
+  launch: CatalogOption['launch'],
+  midSessionCommand: string | undefined,
+  defaultValue?: string
+): CatalogOption {
+  return {
+    id: 'effort',
+    label: 'Effort',
+    choices: effortChoices(choices),
+    launch,
+    midSessionCommand,
+    defaultValue,
+  };
+}
+
+function makeFastOption(): CatalogOption {
+  return {
+    id: 'fastMode',
+    label: 'Fast',
+    choices: [
+      { value: 'false', label: 'Off' },
+      { value: 'true', label: 'On' },
+    ],
+    launch: { flag: '-c', valuePrefix: 'service_tier=' },
+    defaultValue: 'false',
+  };
+}
+
+async function runCmd(
+  binary: string,
+  args: string[],
+  timeoutMs = 12_000
+): Promise<{ stdout: string; stderr: string; code: number }> {
+  try {
+    const { stdout, stderr } = await execFileAsync(binary, args, {
+      timeout: timeoutMs,
+      maxBuffer: 8 * 1024 * 1024,
+      env: process.env,
+    });
+    return { stdout: stdout || '', stderr: stderr || '', code: 0 };
+  } catch (err: any) {
+    return {
+      stdout: err?.stdout?.toString?.() || '',
+      stderr: err?.stderr?.toString?.() || String(err?.message || ''),
+      code: typeof err?.code === 'number' ? err.code : 1,
+    };
+  }
+}
+
+function readJsonFile<T = unknown>(filePath: string): T | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
+function emptyCatalog(agentId: string): AgentSessionOptionCatalog {
+  const id = normalizeProviderId(agentId);
+  let modelLaunchFlag: string | undefined;
+  let modelMidSessionCommand: string | undefined;
+  switch (id) {
+    case 'codex':
+      modelLaunchFlag = '-m';
+      break;
+    case 'claude-code':
+      modelLaunchFlag = '--model';
+      modelMidSessionCommand = '/model {value}';
+      break;
+    case 'opencode':
+    case 'cursor':
+    case 'gemini-cli':
+    case 'aider':
+      modelLaunchFlag = '--model';
+      break;
+    default:
+      break;
+  }
+  return {
+    agentId: id,
+    supportsExecutionMode: false,
+    supportsWorktree: true,
+    modes: [],
+    modelLaunchFlag,
+    modelMidSessionCommand,
+    models: [],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Codex
+// ---------------------------------------------------------------------------
+
+interface CodexModelRow {
+  slug?: string;
+  display_name?: string;
+  visibility?: string;
+  default_reasoning_level?: string;
+  supported_reasoning_levels?: Array<{ effort?: string }>;
+  additional_speed_tiers?: string[];
+  service_tiers?: string[];
+  priority?: number;
+}
+
+function parseCodexModelsPayload(payload: { models?: CodexModelRow[] } | null): CatalogModel[] {
+  if (!payload?.models?.length) return [];
+  const listed = payload.models
+    .filter((m) => m.visibility === 'list' && m.slug)
+    .slice()
+    .sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999));
+
+  return listed.map((m, index) => {
+    const efforts = (m.supported_reasoning_levels || [])
+      .map((e) => e.effort)
+      .filter((e): e is string => Boolean(e));
+    const options: CatalogOption[] = [];
+    if (efforts.length > 0) {
+      options.push(
+        makeEffortOption(
+          efforts,
+          { flag: '-c', configKey: 'model_reasoning_effort', valuePrefix: 'model_reasoning_effort=' },
+          undefined,
+          m.default_reasoning_level
+        )
+      );
+    }
+    const speedTiers = [...(m.additional_speed_tiers || []), ...(m.service_tiers || [])];
+    if (speedTiers.includes('fast')) {
+      options.push(makeFastOption());
+    }
+    return {
+      id: m.slug!,
+      label: m.display_name || m.slug!,
+      isDefault: index === 0 || m.priority === 1,
+      options,
+    };
+  });
+}
+
+function readCodexTomlKey(key: string): string | undefined {
+  try {
+    const tomlPath = path.join(os.homedir(), '.codex', 'config.toml');
+    if (fs.existsSync(tomlPath)) {
+      const toml = fs.readFileSync(tomlPath, 'utf8');
+      const re = new RegExp(`^\\s*${key}\\s*=\\s*["']([^"']+)["']`, 'm');
+      const match = toml.match(re);
+      if (match) return match[1];
+    }
+  } catch {
+    // ignore
+  }
+  return undefined;
+}
+
+function buildCodexApprovalModes(helpText: string, hasAppServer: boolean): AgentModeOption[] {
+  const m = helpText.match(/--sandbox\s+<[^>]+>[\s\S]{0,400}?\[possible values:\s*([^\]]+)\]/i);
+  const sandboxValues = m
+    ? m[1]
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+  if (sandboxValues.length === 0) return [];
+
+  // Codex permission levels combine sandbox_mode + approval_policy (+ approvals_reviewer in app-server),
+  // matching Codex official app, t3code (CodexAdapterV2.ts), and codex-acp (AgentMode.ts):
+  // - read-only: approval_policy="untrusted", sandbox_mode="read-only"
+  // - workspace-write: approval_policy="on-request", approvals_reviewer="user", sandbox_mode="workspace-write"
+  // - auto: approval_policy="on-request", approvals_reviewer="auto_review", sandbox_mode="workspace-write"
+  // - danger-full-access: approval_policy="never", sandbox_mode="danger-full-access"
+  // - __cli_default__: do not inject overrides; honor ~/.codex/config.toml
+  const orderedIds: string[] = [];
+  if (sandboxValues.includes('read-only')) orderedIds.push('read-only');
+  if (sandboxValues.includes('workspace-write')) orderedIds.push('workspace-write');
+  if (hasAppServer && sandboxValues.includes('workspace-write')) orderedIds.push('auto');
+  if (sandboxValues.includes('danger-full-access')) orderedIds.push('danger-full-access');
+  for (const extra of sandboxValues) {
+    if (!orderedIds.includes(extra)) orderedIds.push(extra);
+  }
+  orderedIds.push('__cli_default__');
+
+  const configuredSandbox = readCodexTomlKey('sandbox_mode');
+  const configuredApproval = readCodexTomlKey('approval_policy');
+  const configuredReviewer = readCodexTomlKey('approvals_reviewer');
+  const configuredProfile = readCodexTomlKey('default_permissions');
+
+  let defaultId: string;
+  if (configuredProfile) {
+    defaultId = '__cli_default__';
+  } else if (
+    (configuredReviewer === 'auto_review' || configuredReviewer === 'guardian_subagent') &&
+    orderedIds.includes('auto')
+  ) {
+    defaultId = 'auto';
+  } else if (
+    configuredApproval === 'never' &&
+    configuredSandbox === 'danger-full-access' &&
+    orderedIds.includes('danger-full-access')
+  ) {
+    defaultId = 'danger-full-access';
+  } else if (configuredApproval === 'never' && configuredSandbox !== 'danger-full-access') {
+    defaultId = '__cli_default__';
+  } else if (configuredSandbox === 'read-only' && orderedIds.includes('read-only')) {
+    defaultId = 'read-only';
+  } else if (configuredSandbox === 'workspace-write' && orderedIds.includes('workspace-write')) {
+    defaultId = 'workspace-write';
+  } else if (!configuredSandbox && !configuredApproval && orderedIds.includes('workspace-write')) {
+    defaultId = 'workspace-write';
+  } else {
+    defaultId = '__cli_default__';
+  }
+
+  const labels: Record<string, string> = {
+    'read-only': 'Read-only',
+    'workspace-write': 'Ask before edits/network',
+    auto: 'Approve for me',
+    'danger-full-access': 'Full Access',
+    __cli_default__: 'Custom (config.toml)',
+  };
+
+  const descriptions: Record<string, string> = {
+    'read-only': '仅限只读；修改文件、执行命令和联网前均请求批准',
+    'workspace-write': '编辑外部文件和使用互联网时始终询问',
+    auto: '仅对检测到的风险操作请求批准',
+    'danger-full-access': '可不受限制地访问互联网和你电脑上的任何文件',
+    __cli_default__: '使用 config.toml 中定义的权限',
+  };
+
+  return orderedIds.map((v) => ({
+    id: v,
+    label: labels[v] || v,
+    description: descriptions[v],
+    isDefault: v === defaultId,
+  }));
+}
+
+async function probeCodexCollaborationModes(binaryPath: string): Promise<AgentModeOption[]> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (modes: AgentModeOption[]) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        proc.stdin?.destroy();
+        proc.stdout?.destroy();
+        proc.stderr?.destroy();
+        proc.kill('SIGKILL');
+        proc.unref();
+      } catch {
+        // ignore
+      }
+      resolve(modes);
+    };
+
+    const proc = spawn(binaryPath, ['app-server'], {
+      cwd: os.tmpdir(),
+      env: process.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    const timer = setTimeout(() => finish([]), 8_000);
+    proc.on('error', () => finish([]));
+    proc.on('exit', () => finish([]));
+
+    let buf = '';
+    proc.stdout?.on('data', (chunk: Buffer) => {
+      buf += chunk.toString('utf8');
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const msg = JSON.parse(trimmed);
+          if (msg.id === 1 && msg.result) {
+            proc.stdin?.write(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: 2,
+                method: 'collaborationMode/list',
+                params: {},
+              }) + '\n'
+            );
+          } else if (msg.id === 2 && msg.result) {
+            const data = Array.isArray(msg.result.data) ? msg.result.data : [];
+            const rawModes: Array<{ id: string; label: string }> = [];
+            for (const row of data) {
+              const id = typeof row?.mode === 'string' ? row.mode.trim() : '';
+              if (!id || rawModes.some((x) => x.id === id)) continue;
+              const label = typeof row?.name === 'string' && row.name.trim() ? row.name.trim() : id;
+              rawModes.push({ id, label });
+            }
+            // Order 'default' first, 'plan' second, then any new collaboration modes added by Codex
+            const order = ['default', 'plan'];
+            rawModes.sort((a, b) => {
+              const ia = order.indexOf(a.id);
+              const ib = order.indexOf(b.id);
+              if (ia !== -1 && ib !== -1) return ia - ib;
+              if (ia !== -1) return -1;
+              if (ib !== -1) return 1;
+              return 0;
+            });
+            const modeDescriptions: Record<string, string> = {
+              default: '正常协作模式，可直接读写文件并执行命令',
+              plan: '只读规划模式，先制定执行计划再动手修改',
+            };
+            const defaultId = rawModes.some((m) => m.id === 'default')
+              ? 'default'
+              : rawModes[0]?.id;
+            finish(
+              rawModes.map((m) => ({
+                id: m.id,
+                label: m.label,
+                description: modeDescriptions[m.id],
+                isDefault: m.id === defaultId,
+              }))
+            );
+            return;
+          }
+        } catch {
+          // ignore non-json lines
+        }
+      }
+    });
+
+    proc.stdin?.write(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: 1,
+          clientInfo: { name: 'NotchAgent', version: '2.0.0' },
+          capabilities: { experimentalApi: true },
+        },
+      }) + '\n'
+    );
+  });
+}
+
+async function discoverCodex(binaryPath: string): Promise<DiscoveredSessionOptions> {
+  const agentId = 'codex';
+  // Prefer live refresh from CLI
+  const [live, execHelp, rootHelp, probedModes] = await Promise.all([
+    runCmd(binaryPath, ['debug', 'models'], 20_000),
+    runCmd(binaryPath, ['exec', '--help'], 8_000),
+    runCmd(binaryPath, ['--help'], 8_000),
+    probeCodexCollaborationModes(binaryPath),
+  ]);
+  let models = parseCodexModelsPayload(safeJson(live.stdout));
+  let source: SessionOptionsSource = 'live';
+  const rootHelpText = `${rootHelp.stdout}\n${rootHelp.stderr}`;
+  const hasAppServer = /\bapp-server\b/i.test(rootHelpText) || probedModes.length > 0;
+  const modes: AgentModeOption[] =
+    probedModes.length > 0
+      ? probedModes
+      : hasAppServer
+        ? [
+            {
+              id: 'default',
+              label: 'Default',
+              description: '正常协作模式，可直接读写文件并执行命令',
+              isDefault: true,
+            },
+            {
+              id: 'plan',
+              label: 'Plan',
+              description: '只读规划模式，先制定执行计划再动手修改',
+              isDefault: false,
+            },
+          ]
+        : [];
+  const approvalModes = buildCodexApprovalModes(`${execHelp.stdout}\n${execHelp.stderr}`, hasAppServer);
+
+  if (models.length === 0) {
+    const cachePath = path.join(os.homedir(), '.codex', 'models_cache.json');
+    models = parseCodexModelsPayload(readJsonFile(cachePath));
+    source = models.length > 0 ? 'cache' : 'empty';
+  }
+
+  // Ensure only one isDefault
+  let sawDefault = false;
+  models = models.map((m) => {
+    if (m.isDefault && !sawDefault) {
+      sawDefault = true;
+      return m;
+    }
+    return { ...m, isDefault: false };
+  });
+  if (!sawDefault && models[0]) models[0] = { ...models[0], isDefault: true };
+
+  return {
+    source,
+    catalog: {
+      agentId,
+      supportsExecutionMode: modes.length > 0,
+      supportsWorktree: true,
+      modes,
+      approvalModes,
+      modelLaunchFlag: '-m',
+      models,
+    },
+  };
+}
+
+function safeJson(text: string): any {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Claude Code
+// ---------------------------------------------------------------------------
+
+function parseEffortFromClaudeHelp(helpText: string): string[] {
+  // `--effort <level> ... (low, medium, high, xhigh, max)`
+  const m = helpText.match(/--effort\s+<level>[\s\S]{0,120}?\(([^)]+)\)/i);
+  if (!m) return [];
+  return m[1]
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function parseModelAliasesFromClaudeHelp(helpText: string): string[] {
+  // e.g. alias for the latest model (e.g. 'fable', 'opus', or 'sonnet')
+  const aliases: string[] = [];
+  const re = /'([a-z0-9][a-z0-9._-]*)'/gi;
+  const section = helpText.match(/--model\s+<model>[\s\S]{0,400}/i)?.[0] || '';
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(section))) {
+    const id = match[1];
+    if (id.includes('claude') || ['fable', 'opus', 'sonnet', 'haiku', 'default'].includes(id)) {
+      if (!aliases.includes(id)) aliases.push(id);
+    }
+  }
+  return aliases;
+}
+
+function parsePermissionModesFromClaudeHelp(
+  helpText: string,
+  settings?: {
+    defaultMode?: string;
+    disableAutoMode?: boolean;
+    disableBypassPermissionsMode?: boolean;
+  }
+): { modes: AgentModeOption[]; approvalModes: AgentModeOption[] } {
+  const m = helpText.match(/--permission-mode\s+<mode>[\s\S]{0,250}?(?:\(choices:\s*([^)]+)\))/i);
+  if (!m) return { modes: [], approvalModes: [] };
+  const values: string[] = [];
+  for (const match of m[1].matchAll(/"([^"]+)"/g)) {
+    if (match[1] && !values.includes(match[1])) {
+      values.push(match[1]);
+    }
+  }
+
+  const defaultMode = settings?.defaultMode;
+
+  // Claude Code collaboration/workflow modes: Default (normal execution) vs Plan (read-only planning).
+  // All other interactive --permission-mode values (manual/default, acceptEdits, auto, bypassPermissions, plus any
+  // future choices added by Claude Code) are permission/approval levels.
+  // "dontAsk" silently auto-denies unapproved tools (CI-only), so exclude unless configured as defaultMode.
+  const hasPlan = values.includes('plan');
+  const modes: AgentModeOption[] = hasPlan
+    ? [
+        {
+          id: 'default',
+          label: 'Default',
+          description: '正常执行模式，按所选权限等级运行',
+          isDefault: defaultMode !== 'plan',
+        },
+        {
+          id: 'plan',
+          label: 'Plan',
+          description: '只读规划模式，执行修改前先输出计划方案',
+          isDefault: defaultMode === 'plan',
+        },
+      ]
+    : [];
+
+  const approvalValues = values.filter((v) => {
+    if (v === 'plan') return false;
+    if (v === 'dontAsk' && defaultMode !== 'dontAsk') return false;
+    if (v === 'auto' && settings?.disableAutoMode) return false;
+    if (v === 'bypassPermissions' && settings?.disableBypassPermissionsMode) return false;
+    return true;
+  });
+  const preferredOrder = ['manual', 'default', 'acceptEdits', 'auto', 'bypassPermissions'];
+  approvalValues.sort((a, b) => {
+    const ia = preferredOrder.indexOf(a);
+    const ib = preferredOrder.indexOf(b);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return 0;
+  });
+
+  const normalizedDefault =
+    defaultMode === 'default' && approvalValues.includes('manual') ? 'manual' : defaultMode;
+  const defaultApprovalMode =
+    normalizedDefault && approvalValues.includes(normalizedDefault)
+      ? normalizedDefault
+      : '__cli_default__';
+
+  const claudeApprovalLabels: Record<string, string> = {
+    manual: 'Manual',
+    default: 'Manual',
+    acceptEdits: 'Accept Edits',
+    auto: 'Approve for me',
+    bypassPermissions: 'Full Access',
+    dontAsk: 'Dont Ask',
+  };
+  const claudeApprovalDescriptions: Record<string, string> = {
+    manual: '修改文件或执行命令前每次请求批准',
+    default: '修改文件或执行命令前每次请求批准',
+    acceptEdits: '自动接受工作区文件编辑，执行命令等仍请求批准',
+    auto: '仅对检测到的风险操作请求批准',
+    bypassPermissions: '跳过常规权限提示直接执行（仍保留安全规则拦截）',
+    dontAsk: '未预先允许的工具自动拒绝（非交互模式）',
+  };
+
+  const approvalModes: AgentModeOption[] = [
+    ...approvalValues.map((v) => ({
+      id: v,
+      label: claudeApprovalLabels[v] || v,
+      description: claudeApprovalDescriptions[v],
+      isDefault: v === defaultApprovalMode,
+    })),
+    ...(approvalValues.length > 0
+      ? [
+          {
+            id: '__cli_default__',
+            label: 'Default (settings.json)',
+            description: '使用 ~/.claude/settings.json 中定义的权限',
+            isDefault: defaultApprovalMode === '__cli_default__',
+          },
+        ]
+      : []),
+  ];
+
+  return {
+    modes,
+    approvalModes,
+  };
+}
+
+function loadClaudeSettings(): {
+  model?: string;
+  effortLevel?: string;
+  baseUrl?: string;
+  defaultMode?: string;
+  disableAutoMode?: boolean;
+  disableBypassPermissionsMode?: boolean;
+} {
+  const settings = readJsonFile<any>(path.join(os.homedir(), '.claude', 'settings.json')) || {};
+  const defaultMode =
+    typeof settings?.permissions?.defaultMode === 'string'
+      ? settings.permissions.defaultMode
+      : typeof settings?.defaultMode === 'string'
+        ? settings.defaultMode
+        : undefined;
+  return {
+    model: typeof settings.model === 'string' ? settings.model : undefined,
+    effortLevel: typeof settings.effortLevel === 'string' ? settings.effortLevel : undefined,
+    defaultMode,
+    disableAutoMode:
+      settings?.disableAutoMode === 'disable' ||
+      settings?.permissions?.disableAutoMode === 'disable',
+    disableBypassPermissionsMode: settings?.permissions?.disableBypassPermissionsMode === 'disable',
+    baseUrl:
+      typeof settings?.env?.ANTHROPIC_BASE_URL === 'string'
+        ? settings.env.ANTHROPIC_BASE_URL
+        : process.env.ANTHROPIC_BASE_URL,
+  };
+}
+
+function loadClaudeGatewayModelsCache(): string[] {
+  const cache = readJsonFile<{ models?: Array<{ id?: string }> }>(
+    path.join(os.homedir(), '.claude', 'cache', 'gateway-models.json')
+  );
+  return (cache?.models || []).map((m) => m.id).filter((id): id is string => Boolean(id));
+}
+
+async function fetchOpenAICompatibleModels(baseUrl: string): Promise<string[]> {
+  try {
+    const url = new URL('/v1/models', baseUrl.replace(/\/$/, '') + '/');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return [];
+    const json = (await res.json()) as any;
+    const data = Array.isArray(json?.data) ? json.data : Array.isArray(json?.models) ? json.models : [];
+    return data
+      .map((row: any) => row?.id || row?.name)
+      .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+async function discoverClaude(binaryPath: string): Promise<DiscoveredSessionOptions> {
+  const agentId = 'claude-code';
+  const settings = loadClaudeSettings();
+  const help = await runCmd(binaryPath, ['--help'], 8_000);
+  const helpText = `${help.stdout}\n${help.stderr}`;
+  const effortLevels = parseEffortFromClaudeHelp(helpText);
+  const aliases = parseModelAliasesFromClaudeHelp(helpText);
+  const { modes, approvalModes } = parsePermissionModesFromClaudeHelp(helpText, settings);
+
+  let modelIds: string[] = [];
+  let source: SessionOptionsSource = 'empty';
+
+  if (settings.baseUrl) {
+    const live = await fetchOpenAICompatibleModels(settings.baseUrl);
+    if (live.length > 0) {
+      modelIds = live;
+      source = 'live';
+    }
+  }
+
+  if (modelIds.length === 0) {
+    const cached = loadClaudeGatewayModelsCache();
+    if (cached.length > 0) {
+      modelIds = cached;
+      source = 'cache';
+    }
+  }
+
+  // Only merge --help aliases when no gateway/API inventory exists (aliases are real CLI selectors)
+  if (modelIds.length === 0) {
+    for (const alias of aliases) {
+      if (!modelIds.includes(alias)) modelIds.push(alias);
+    }
+    if (aliases.length > 0) source = 'help';
+  }
+
+  // Ensure configured default model appears
+  if (settings.model && !modelIds.includes(settings.model)) {
+    modelIds.unshift(settings.model);
+  }
+
+  const effortOption =
+    effortLevels.length > 0
+      ? makeEffortOption(
+          effortLevels,
+          { flag: '--effort' },
+          '/effort {value}',
+          settings.effortLevel && effortLevels.includes(settings.effortLevel)
+            ? settings.effortLevel
+            : effortLevels.includes('medium')
+              ? 'medium'
+              : effortLevels[0]
+        )
+      : null;
+
+  const defaultId = settings.model || aliases[0] || modelIds[0];
+  const models: CatalogModel[] = modelIds.map((id) => ({
+    id,
+    label: id,
+    isDefault: id === defaultId,
+    options: effortOption ? [effortOption] : [],
+  }));
+
+  if (models.length === 0 && effortOption) {
+    // No model inventory available — still expose effort against CLI default (no model id invented)
+    return {
+      source: effortLevels.length ? 'help' : 'empty',
+      catalog: {
+        agentId,
+        supportsExecutionMode: modes.length > 0,
+        supportsWorktree: true,
+        modes,
+        approvalModes,
+        modeLaunchFlag: modes.length > 0 || approvalModes.length > 0 ? '--permission-mode' : undefined,
+        modelLaunchFlag: '--model',
+        modelMidSessionCommand: '/model {value}',
+        models: [
+          {
+            id: '__cli_default__',
+            label: 'CLI 默认',
+            isDefault: true,
+            options: [effortOption],
+          },
+        ],
+      },
+    };
+  }
+
+  // Strip sentinel if somehow present with real models
+  const cleaned = models.filter((m) => m.id !== '__cli_default__');
+
+  return {
+    source: cleaned.length ? source : 'empty',
+    catalog: {
+      agentId,
+      supportsExecutionMode: modes.length > 0,
+      supportsWorktree: true,
+      modes,
+      approvalModes,
+      modeLaunchFlag: modes.length > 0 || approvalModes.length > 0 ? '--permission-mode' : undefined,
+      modelLaunchFlag: '--model',
+      modelMidSessionCommand: '/model {value}',
+      models: cleaned,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// OpenCode
+// ---------------------------------------------------------------------------
+
+async function probeOpenCodeAcpModes(binaryPath: string): Promise<AgentModeOption[]> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (modes: AgentModeOption[]) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        proc.stdin?.destroy();
+        proc.stdout?.destroy();
+        proc.stderr?.destroy();
+        proc.kill('SIGKILL');
+        proc.unref();
+      } catch {
+        // ignore
+      }
+      resolve(modes);
+    };
+
+    const proc = spawn(binaryPath, ['acp'], {
+      cwd: os.tmpdir(),
+      env: process.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    const timer = setTimeout(() => finish([]), 12_000);
+    proc.on('error', () => finish([]));
+    proc.on('exit', () => finish([]));
+
+    let buf = '';
+    proc.stdout?.on('data', (chunk: Buffer) => {
+      buf += chunk.toString('utf8');
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const msg = JSON.parse(trimmed);
+          if (msg.id === 1 && msg.result) {
+            proc.stdin?.write(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: 2,
+                method: 'session/new',
+                params: { cwd: os.tmpdir(), mcpServers: [] },
+              }) + '\n'
+            );
+          } else if (msg.id === 2 && msg.result) {
+            const configOptions = Array.isArray(msg.result.configOptions)
+              ? msg.result.configOptions
+              : [];
+            const modeConfig = configOptions.find(
+              (o: any) => o?.id === 'mode' || o?.category === 'mode'
+            );
+            if (modeConfig && Array.isArray(modeConfig.options)) {
+              const current = modeConfig.currentValue;
+              const modes: AgentModeOption[] = modeConfig.options
+                .filter((o: any) => typeof o?.value === 'string' && o.value.length > 0)
+                .map((o: any) => ({
+                  id: o.value,
+                  label: typeof o.name === 'string' && o.name ? o.name : o.value,
+                  description: typeof o.description === 'string' ? o.description : undefined,
+                  isDefault: o.value === current,
+                }));
+              finish(modes);
+              return;
+            }
+            const acpModes = msg.result.modes;
+            if (acpModes && Array.isArray(acpModes.availableModes)) {
+              const current = acpModes.currentModeId;
+              const modes: AgentModeOption[] = acpModes.availableModes
+                .filter((m: any) => typeof m?.id === 'string' && m.id.length > 0)
+                .map((m: any) => ({
+                  id: m.id,
+                  label: typeof m.name === 'string' && m.name ? m.name : m.id,
+                  description: typeof m.description === 'string' ? m.description : undefined,
+                  isDefault: m.id === current,
+                }));
+              finish(modes);
+              return;
+            }
+            finish([]);
+          }
+        } catch {
+          // ignore non-json lines
+        }
+      }
+    });
+
+    proc.stdin?.write(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: 1,
+          clientInfo: { name: 'NotchAgent', version: '2.0.0' },
+          capabilities: {},
+        },
+      }) + '\n'
+    );
+  });
+}
+
+async function discoverOpenCode(binaryPath: string): Promise<DiscoveredSessionOptions> {
+  const agentId = 'opencode';
+  const [result, help, probedModes] = await Promise.all([
+    runCmd(binaryPath, ['models'], 25_000),
+    runCmd(binaryPath, ['run', '--help'], 8_000),
+    probeOpenCodeAcpModes(binaryPath),
+  ]);
+  const lines = `${result.stdout}\n${result.stderr}`
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('Error') && l.includes('/'));
+
+  const helpText = `${help.stdout}\n${help.stderr}`;
+  const modeDescriptions: Record<string, string> = {
+    build: '默认代理，按当前权限规则执行工具与修改',
+    plan: '只读规划模式，禁用文件编辑工具',
+  };
+  const modes: AgentModeOption[] =
+    probedModes.length > 0
+      ? probedModes.map((m) => ({
+          ...m,
+          description: m.description || modeDescriptions[m.id.toLowerCase()],
+        }))
+      : /--agent\b/i.test(helpText)
+        ? [
+            { id: 'build', label: 'build', description: modeDescriptions.build, isDefault: true },
+            { id: 'plan', label: 'plan', description: modeDescriptions.plan, isDefault: false },
+          ]
+        : [];
+  // OpenCode CLI only exposes default (opencode.json rules) and `--auto` (when supported by CLI --help).
+  const hasAutoFlag = /--auto\b/i.test(helpText);
+  const approvalModes: AgentModeOption[] = hasAutoFlag
+    ? [
+        {
+          id: '__cli_default__',
+          label: 'Custom (opencode.json)',
+          description: '使用 opencode.json 中定义的权限（默认）',
+          isDefault: true,
+        },
+        {
+          id: 'autoApprove',
+          label: 'Full Access',
+          description: '自动批准未显式拒绝的权限请求（--auto）',
+          isDefault: false,
+        },
+      ]
+    : [];
+  const hasVariant = /--variant\b/i.test(helpText);
+  const effortOption = hasVariant
+    ? makeEffortOption(
+        ['minimal', 'low', 'medium', 'high', 'max'],
+        { flag: '--variant' },
+        undefined
+      )
+    : null;
+
+  // Prefer configured providers first: keep order from CLI
+  const models: CatalogModel[] = lines.map((id, index) => ({
+    id,
+    label: id,
+    isDefault: index === 0,
+    options: effortOption ? [effortOption] : [],
+  }));
+
+  return {
+    source: models.length > 0 ? 'live' : 'empty',
+    catalog: {
+      agentId,
+      supportsExecutionMode: modes.length > 0,
+      supportsWorktree: true,
+      modes,
+      approvalModes,
+      modelLaunchFlag: '--model',
+      models,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Cursor Agent
+// ---------------------------------------------------------------------------
+
+function parseCursorModelsOutput(text: string): CatalogModel[] {
+  const clean = text.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
+  const models: CatalogModel[] = [];
+  for (const line of clean.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    // Formats: "model-id - Display Name" OR plain id
+    let id = '';
+    let label = '';
+    if (trimmed.includes(' - ')) {
+      const [left, ...rest] = trimmed.split(' - ');
+      id = left.trim();
+      label = rest.join(' - ').trim() || id;
+    } else if (/^[a-zA-Z0-9][a-zA-Z0-9._:[\]=-]*$/.test(trimmed)) {
+      id = trimmed;
+      label = trimmed;
+    }
+    if (!id) continue;
+    if (models.some((m) => m.id === id)) continue;
+    models.push({ id, label, isDefault: models.length === 0, options: [] });
+  }
+  return models;
+}
+
+function parseCursorModesFromHelp(helpText: string): {
+  modes: AgentModeOption[];
+  approvalModes: AgentModeOption[];
+} {
+  const modeDescriptions: Record<string, string> = {
+    agent: '默认代理模式，可执行代码编辑与命令',
+    plan: '只读规划模式，先制定方案再实施',
+    ask: '只读问答模式，仅读取与分析代码',
+  };
+  const modes: AgentModeOption[] = [];
+  const modeMatch = helpText.match(/--mode\s+<[^>]+>[\s\S]{0,250}?(?:\(choices:\s*([^)]+)\)|\[possible values:\s*([^\]]+)\])/i);
+  if (modeMatch) {
+    const raw = modeMatch[1] || modeMatch[2] || '';
+    const vals = raw
+      .split(',')
+      .map((s) => s.replace(/["']/g, '').trim())
+      .filter(Boolean);
+    for (const v of vals) {
+      if (!modes.some((m) => m.id === v)) {
+        modes.push({
+          id: v,
+          label: v,
+          description: modeDescriptions[v.toLowerCase()],
+          isDefault: v === 'agent' || modes.length === 0,
+        });
+      }
+    }
+  } else if (/--mode\b/i.test(helpText) || /--plan\b/i.test(helpText)) {
+    modes.push(
+      { id: 'agent', label: 'agent', description: modeDescriptions.agent, isDefault: true },
+      { id: 'plan', label: 'plan', description: modeDescriptions.plan, isDefault: false },
+      { id: 'ask', label: 'ask', description: modeDescriptions.ask, isDefault: false }
+    );
+  }
+
+  const approvalModes: AgentModeOption[] =
+    /--force\b|-f\b/i.test(helpText)
+      ? [
+          {
+            id: 'default',
+            label: 'Manual',
+            description: '修改或执行命令前请求确认',
+            isDefault: true,
+          },
+          {
+            id: 'force',
+            label: 'Full Access',
+            description: '自动批准命令与文件修改（--force）',
+            isDefault: false,
+          },
+        ]
+      : [];
+
+  return { modes, approvalModes };
+}
+
+async function discoverCursor(binaryPath: string): Promise<DiscoveredSessionOptions> {
+  const agentId = 'cursor';
+  const help = await runCmd(binaryPath, ['--help'], 8_000);
+  const { modes, approvalModes } = parseCursorModesFromHelp(`${help.stdout}\n${help.stderr}`);
+
+  // Try several known invocations
+  const attempts = [
+    ['models'],
+    ['--list-models'],
+    ['models', '--json'],
+  ];
+  let models: CatalogModel[] = [];
+  for (const args of attempts) {
+    const result = await runCmd(binaryPath, args, 20_000);
+    const parsed = parseCursorModelsOutput(`${result.stdout}\n${result.stderr}`);
+    if (parsed.length > 0) {
+      models = parsed;
+      break;
+    }
+  }
+
+  return {
+    source: models.length > 0 ? 'live' : 'empty',
+    catalog: {
+      agentId,
+      supportsExecutionMode: modes.length > 0,
+      supportsWorktree: true,
+      modes,
+      approvalModes,
+      modeLaunchFlag: '--mode',
+      modelLaunchFlag: '--model',
+      models,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Gemini CLI
+// ---------------------------------------------------------------------------
+
+function parseGeminiModesFromHelp(helpText: string): {
+  modes: AgentModeOption[];
+  approvalModes: AgentModeOption[];
+} {
+  const values: string[] = [];
+  const m = helpText.match(/--approval-mode\b[\s\S]{0,300}?(?:\[choices:\s*([^\]]+)\]|\(choices:\s*([^)]+)\))/i);
+  if (m) {
+    const raw = m[1] || m[2] || '';
+    for (const token of raw.split(',')) {
+      const cleaned = token.replace(/["']/g, '').trim();
+      if (cleaned && !values.includes(cleaned)) {
+        values.push(cleaned);
+      }
+    }
+  } else if (/--approval-mode\b/i.test(helpText)) {
+    values.push('default', 'auto_edit', 'yolo', 'plan');
+  } else if (/--yolo\b/i.test(helpText)) {
+    values.push('default', 'yolo');
+  }
+
+  const hasPlan = values.includes('plan');
+  const modes: AgentModeOption[] =
+    values.length > 0
+      ? [
+          {
+            id: 'default',
+            label: 'Default',
+            description: '正常执行模式，按所选权限等级运行',
+            isDefault: true,
+          },
+          ...(hasPlan
+            ? [
+                {
+                  id: 'plan',
+                  label: 'Plan',
+                  description: '只读规划模式（--approval-mode plan）',
+                  isDefault: false,
+                },
+              ]
+            : []),
+        ]
+      : [];
+
+  const geminiLabels: Record<string, string> = {
+    default: 'Manual',
+    auto_edit: 'Accept Edits',
+    yolo: 'Full Access',
+  };
+  const geminiDescriptions: Record<string, string> = {
+    default: '修改文件或执行命令前请求批准',
+    auto_edit: '自动批准文件编辑，执行命令等仍请求批准',
+    yolo: '自动批准所有操作，不再弹窗确认',
+  };
+  const approvalValues = values.filter((v) => v !== 'plan');
+  const approvalModes: AgentModeOption[] = [
+    ...approvalValues.map((v) => ({
+      id: v,
+      label: geminiLabels[v] || v,
+      description: geminiDescriptions[v],
+      isDefault: false,
+    })),
+    ...(approvalValues.length > 0
+      ? [
+          {
+            id: '__cli_default__',
+            label: 'Custom (settings.json)',
+            description: '使用 ~/.gemini/settings.json 中定义的权限',
+            isDefault: true,
+          },
+        ]
+      : []),
+  ];
+
+  return { modes, approvalModes };
+}
+
+async function discoverGemini(binaryPath: string): Promise<DiscoveredSessionOptions> {
+  const agentId = 'gemini-cli';
+  const help = await runCmd(binaryPath, ['--help'], 8_000);
+  const { modes, approvalModes } = parseGeminiModesFromHelp(`${help.stdout}\n${help.stderr}`);
+
+  const attempts = [['models'], ['--list-models'], ['list-models']];
+  let models: CatalogModel[] = [];
+  for (const args of attempts) {
+    const result = await runCmd(binaryPath, args, 15_000);
+    const lines = `${result.stdout}\n${result.stderr}`
+      .split('\n')
+      .map((l) => l.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim())
+      .filter(Boolean);
+    for (const line of lines) {
+      // Prefer lines that look like model ids
+      const m = line.match(/\b(gemini-[a-z0-9.-]+)\b/i) || line.match(/^([a-z0-9][a-z0-9._/-]*)$/i);
+      if (!m) continue;
+      const id = m[1];
+      if (models.some((x) => x.id === id)) continue;
+      models.push({ id, label: id, isDefault: models.length === 0, options: [] });
+    }
+    if (models.length > 0) break;
+  }
+
+  // settings.json selected model if present
+  const settings = readJsonFile<any>(path.join(os.homedir(), '.gemini', 'settings.json'));
+  const selected =
+    settings?.model ||
+    settings?.selectedModel ||
+    settings?.general?.model ||
+    settings?.model?.name;
+  if (typeof selected === 'string' && selected && !models.some((m) => m.id === selected)) {
+    models.unshift({ id: selected, label: selected, isDefault: true, options: [] });
+  }
+
+  return {
+    source: models.length > 0 ? 'live' : 'empty',
+    catalog: {
+      agentId,
+      supportsExecutionMode: modes.length > 0,
+      supportsWorktree: true,
+      modes,
+      approvalModes,
+      modeLaunchFlag: '--approval-mode',
+      modelLaunchFlag: '--model',
+      models,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+function parseAiderModesFromHelp(helpText: string): {
+  modes: AgentModeOption[];
+  approvalModes: AgentModeOption[];
+} {
+  const modeValues: string[] = [];
+  const m = helpText.match(/--chat-mode\s+\{([^}]+)\}/i) || helpText.match(/--chat-mode\b[\s\S]{0,200}?\[([^\]]+)\]/i);
+  if (m && m[1]) {
+    for (const token of m[1].split(',')) {
+      const cleaned = token.replace(/["']/g, '').trim();
+      // 'help' mode in Aider requires local docs embeddings; filter to real coding/planning modes
+      if (cleaned && cleaned !== 'help' && !modeValues.includes(cleaned)) {
+        modeValues.push(cleaned);
+      }
+    }
+  } else if (/--chat-mode\b/i.test(helpText) || /--architect\b/i.test(helpText)) {
+    modeValues.push('code', 'architect', 'ask');
+  }
+
+  const aiderModeDescriptions: Record<string, string> = {
+    code: '正常编码模式，可直接修改工作区文件',
+    architect: '架构规划模式，先讨论架构与改动方案',
+    ask: '只读问答模式，仅分析与回答问题',
+  };
+  const modes: AgentModeOption[] = modeValues.map((v, idx) => ({
+    id: v,
+    label: v,
+    description: aiderModeDescriptions[v.toLowerCase()],
+    isDefault: v === 'code' || idx === 0,
+  }));
+
+  const approvalModes: AgentModeOption[] =
+    /--yes-always\b/i.test(helpText)
+      ? [
+          {
+            id: 'default',
+            label: 'Manual',
+            description: '应用修改或执行命令前请求确认',
+            isDefault: true,
+          },
+          {
+            id: 'yes-always',
+            label: 'Full Access',
+            description: '对所有确认提示自动回答 Yes（--yes-always）',
+            isDefault: false,
+          },
+        ]
+      : [];
+
+  return { modes, approvalModes };
+}
+
+async function discoverAider(binaryPath: string): Promise<DiscoveredSessionOptions> {
+  const agentId = 'aider';
+  const help = await runCmd(binaryPath, ['--help'], 8_000);
+  const text = `${help.stdout}\n${help.stderr}`;
+  const { modes, approvalModes } = parseAiderModesFromHelp(text);
+  const models: CatalogModel[] = [];
+
+  // Parse --model choices / examples from help when present.
+  const modelSection = text.match(/--model\b[\s\S]{0,800}/i)?.[0] || '';
+  for (const m of modelSection.matchAll(/\b([a-z0-9][\w./:-]{2,})\b/gi)) {
+    const id = m[1];
+    if (!id || /^(model|the|and|for|with|default)$/i.test(id)) continue;
+    if (models.some((x) => x.id === id)) continue;
+    models.push({ id, label: id, isDefault: models.length === 0, options: [] });
+    if (models.length >= 40) break;
+  }
+
+  return {
+    source: models.length > 0 ? 'help' : 'empty',
+    catalog: {
+      agentId,
+      supportsExecutionMode: modes.length > 0,
+      supportsWorktree: true,
+      modes,
+      approvalModes,
+      modeLaunchFlag: '--chat-mode',
+      modelLaunchFlag: '--model',
+      models,
+    },
+  };
+}
+
+export async function discoverSessionOptions(
+  agentId: string,
+  binaryPath: string | undefined
+): Promise<DiscoveredSessionOptions> {
+  const canonical = normalizeProviderId(agentId);
+  if (!binaryPath) {
+    return { source: 'empty', catalog: emptyCatalog(canonical) };
+  }
+
+  switch (canonical) {
+    case 'codex':
+      return discoverCodex(binaryPath);
+    case 'claude-code':
+      return discoverClaude(binaryPath);
+    case 'opencode':
+      return discoverOpenCode(binaryPath);
+    case 'cursor':
+      return discoverCursor(binaryPath);
+    case 'gemini-cli':
+      return discoverGemini(binaryPath);
+    case 'aider':
+      return discoverAider(binaryPath);
+    default:
+      return { source: 'empty', catalog: emptyCatalog(canonical) };
+  }
+}

@@ -9,10 +9,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Initialize Notch Window and start resident display
         NotchWindowManager.shared.setup()
 
-        // Start backend agent server subprocess
+        // Configure macOS user notifications when running inside .app bundle
+        NotificationManager.shared.setup()
+
+        // Start ACP gateway subprocess (external agents)
         AgentProcessManager.shared.start()
 
-        print("🚀 NotchAgent launched successfully! Resident in top notch bar.")
+        print("🚀 NotchAgent launched successfully! Multi-agent gateway in the notch.")
     }
 
     func applicationWillTerminate(_ notification: Notification) {

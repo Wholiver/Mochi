@@ -13,49 +13,63 @@ public struct PromptModelOption: Identifiable, Equatable, Hashable, Sendable {
 }
 
 public struct AppConfig: Codable {
-    public var llmBaseURL: String
-    public var llmApiKey: String
-    public var llmModel: String
-    public var customModels: [String]
+    /// Active external ACP provider id (codex / claude / cursor / …).
+    public var activeProviderId: String
+    /// Working directory passed to ACP session/new.
+    public var workspacePath: String
     public var characterShape: String
     public var characterColor: String
     public var globalHotkey: String
     public var autoExpandOnHover: Bool
     public var autoCollapseOnFullScreen: Bool
 
+    // Legacy fields kept for decode compatibility; ignored by the ACP gateway.
+    public var llmBaseURL: String
+    public var llmApiKey: String
+    public var llmModel: String
+    public var customModels: [String]
+
     public init(
-        llmBaseURL: String = "https://api.openai.com/v1",
-        llmApiKey: String = "",
-        llmModel: String = "gpt-4o",
-        customModels: [String] = ["gpt-4o", "deepseek-chat", "deepseek-reasoner", "qwen2.5-coder"],
+        activeProviderId: String = "codex",
+        workspacePath: String = NSHomeDirectory(),
         characterShape: String = "squircle",
         characterColor: String = "#ffffff",
         globalHotkey: String = "⌥Space",
         autoExpandOnHover: Bool = true,
-        autoCollapseOnFullScreen: Bool = true
+        autoCollapseOnFullScreen: Bool = true,
+        llmBaseURL: String = "",
+        llmApiKey: String = "",
+        llmModel: String = "",
+        customModels: [String] = []
     ) {
-        self.llmBaseURL = llmBaseURL
-        self.llmApiKey = llmApiKey
-        self.llmModel = llmModel
-        self.customModels = customModels
+        self.activeProviderId = activeProviderId
+        self.workspacePath = workspacePath
         self.characterShape = characterShape
         self.characterColor = characterColor
         self.globalHotkey = globalHotkey
         self.autoExpandOnHover = autoExpandOnHover
         self.autoCollapseOnFullScreen = autoCollapseOnFullScreen
+        self.llmBaseURL = llmBaseURL
+        self.llmApiKey = llmApiKey
+        self.llmModel = llmModel
+        self.customModels = customModels
     }
 
     enum CodingKeys: String, CodingKey {
+        case activeProviderId, workspacePath
         case llmBaseURL, llmApiKey, llmModel, customModels, characterShape, characterColor
         case globalHotkey, autoExpandOnHover, autoCollapseOnFullScreen
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        llmBaseURL = try container.decodeIfPresent(String.self, forKey: .llmBaseURL) ?? "https://api.openai.com/v1"
+        let rawProvider = try container.decodeIfPresent(String.self, forKey: .activeProviderId) ?? "codex"
+        activeProviderId = AppConfig.normalizeProviderId(rawProvider)
+        workspacePath = try container.decodeIfPresent(String.self, forKey: .workspacePath) ?? NSHomeDirectory()
+        llmBaseURL = try container.decodeIfPresent(String.self, forKey: .llmBaseURL) ?? ""
         llmApiKey = try container.decodeIfPresent(String.self, forKey: .llmApiKey) ?? ""
-        llmModel = try container.decodeIfPresent(String.self, forKey: .llmModel) ?? "gpt-4o"
-        customModels = try container.decodeIfPresent([String].self, forKey: .customModels) ?? ["gpt-4o", "deepseek-chat", "deepseek-reasoner", "qwen2.5-coder"]
+        llmModel = try container.decodeIfPresent(String.self, forKey: .llmModel) ?? ""
+        customModels = try container.decodeIfPresent([String].self, forKey: .customModels) ?? []
         characterShape = try container.decodeIfPresent(String.self, forKey: .characterShape) ?? "squircle"
         characterColor = try container.decodeIfPresent(String.self, forKey: .characterColor) ?? "#ffffff"
         globalHotkey = try container.decodeIfPresent(String.self, forKey: .globalHotkey) ?? "⌥Space"
@@ -64,6 +78,21 @@ public struct AppConfig: Codable {
     }
 
     public static let `default` = AppConfig()
+
+    /// Fallback seed when gateway discovery is unavailable. Ids match gateway canonical ids.
+    public static let builtinProviders: [PromptModelOption] = [
+        PromptModelOption(id: "codex", name: "Codex CLI", tag: "OpenAI"),
+        PromptModelOption(id: "claude-code", name: "Claude Code", tag: "Anthropic"),
+        PromptModelOption(id: "cursor", name: "Cursor Agent", tag: "Anysphere"),
+        PromptModelOption(id: "gemini-cli", name: "Gemini CLI", tag: "Google"),
+        PromptModelOption(id: "opencode", name: "OpenCode", tag: "ACP Native"),
+        PromptModelOption(id: "aider", name: "Aider", tag: "Paul Gauthier"),
+    ]
+
+    /// Normalize legacy config ids (claude → claude-code, gemini → gemini-cli).
+    public static func normalizeProviderId(_ id: String) -> String {
+        ProviderIdNormalizer.normalize(id)
+    }
 
     public static var configURL: URL {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -79,12 +108,7 @@ public struct AppConfig: Codable {
         }
         do {
             let data = try Data(contentsOf: fileURL)
-            var config = try JSONDecoder().decode(AppConfig.self, from: data)
-            let current = config.llmModel.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !current.isEmpty && !config.customModels.contains(current) {
-                config.customModels.insert(current, at: 0)
-            }
-            return config
+            return try JSONDecoder().decode(AppConfig.self, from: data)
         } catch {
             print("Failed to load config, falling back to default: \(error)")
             return .default
@@ -96,7 +120,7 @@ public struct AppConfig: Codable {
         let dir = fileURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
-        encoder.outputFormatting = .prettyPrinted
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? encoder.encode(self) {
             try? data.write(to: fileURL)
         }

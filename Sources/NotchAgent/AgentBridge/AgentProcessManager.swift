@@ -6,6 +6,8 @@ public final class AgentProcessManager: @unchecked Sendable {
 
   private var process: Process?
   private var isStarting = false
+  private var isStopping = false
+  private let lifecycleLock = NSLock()
   public private(set) var isRunning = false
   private let port: Int = 4096
 
@@ -23,127 +25,160 @@ public final class AgentProcessManager: @unchecked Sendable {
   }
 
   public func start() {
-    guard !isRunning, !isStarting else { return }
-    isStarting = true
+    lifecycleLock.lock()
+    isStopping = false
+    let alreadyActive = isRunning || isStarting
+    if !alreadyActive {
+      isStarting = true
+    }
+    lifecycleLock.unlock()
+    guard !alreadyActive else { return }
 
     Task {
-      // Never reuse an orphan HTTP listener: it can stay /health=ok after its
-      // mac-control-mcp stdio child dies, and every tool then returns "Not connected".
-      if self.process?.isRunning != true {
-        self.reclaimPortIfStale()
-      } else if await checkHealth() {
-        print("✅ NotchAgent runtime already owned on port \(self.port)")
+      if await self.checkHealth() {
         self.isRunning = true
         self.isStarting = false
+        print("✅ NotchAgent gateway daemon is already running")
         return
       }
 
-      guard let nodePath = findNodeExecutable() else {
-        print("❌ Node.js not found")
+      guard let nodePath = self.findNodeExecutable(),
+            let scriptPath = self.findGatewayScript() else {
+        print("⚠️ Could not locate Node executable or gateway script")
         self.isStarting = false
         return
       }
 
-      guard let scriptPath = findAgentScript() else {
-        print("❌ agent/dist/index.cjs not found")
-        self.isStarting = false
-        return
-      }
-
-      print("🚀 Starting agent runtime: \(nodePath) \(scriptPath)")
+      self.reclaimPortIfStale()
 
       let proc = Process()
       proc.executableURL = URL(fileURLWithPath: nodePath)
       proc.arguments = [scriptPath]
-      // Kill children when we terminate/kill this process (reduces orphan runtimes).
-      proc.qualityOfService = .userInitiated
 
       var env = ProcessInfo.processInfo.environment
       env["PORT"] = "\(self.port)"
-      env["HOST"] = "127.0.0.1"
-      env["HOME"] = FileManager.default.homeDirectoryForCurrentUser.path
-      // Prefer the app-bundled agent + MCP even if a stale cwd copy exists.
-      env["PWD"] = URL(fileURLWithPath: scriptPath).deletingLastPathComponent().path
-      proc.currentDirectoryURL = URL(fileURLWithPath: scriptPath).deletingLastPathComponent()
-        .deletingLastPathComponent() // Resources/ (or agent/ in dev)
-
-      if let mcp = findMacControlBinary() {
-        env["MAC_CONTROL_MCP_PATH"] = mcp
-        print("🔌 MAC_CONTROL_MCP_PATH=\(mcp)")
-      } else {
-        print("⚠️ mac-control-mcp binary not found next to app; agent will search fallbacks")
-      }
+      let scriptDir = (scriptPath as NSString).deletingLastPathComponent
+      let gatewayNM = (scriptDir as NSString).appendingPathComponent("node_modules")
+      let cwd = FileManager.default.currentDirectoryPath
+      let devNM = (cwd as NSString).appendingPathComponent("gateway/node_modules")
+      let currentNP = env["NODE_PATH"] ?? ""
+      env["NODE_PATH"] = "\(gatewayNM):\(devNM):\(currentNP)"
       proc.environment = env
 
-      let pipe = Pipe()
-      proc.standardOutput = pipe
-      proc.standardError = pipe
-      pipe.fileHandleForReading.readabilityHandler = { handle in
-        let data = handle.availableData
-        if !data.isEmpty, let line = String(data: data, encoding: .utf8) {
-          print("[AgentRuntime] \(line.trimmingCharacters(in: .whitespacesAndNewlines))")
-        }
-      }
+      let home = FileManager.default.homeDirectoryForCurrentUser.path
+      let logDir = (home as NSString).appendingPathComponent(".config/notch-agent")
+      try? FileManager.default.createDirectory(atPath: logDir, withIntermediateDirectories: true)
+      let logFile = (logDir as NSString).appendingPathComponent("gateway.log")
+      FileManager.default.createFile(atPath: logFile, contents: nil)
 
-      proc.terminationHandler = { [weak self] p in
-        print("🛑 Agent runtime exited (\(p.terminationStatus))")
-        DispatchQueue.main.async {
-          self?.isRunning = false
-          self?.process = nil
-        }
+      if let fileHandle = FileHandle(forWritingAtPath: logFile) {
+        proc.standardOutput = fileHandle
+        proc.standardError = fileHandle
       }
 
       do {
         try proc.run()
         self.process = proc
+        print("🚀 NotchAgent gateway daemon spawned (PID: \(proc.processIdentifier))")
 
-        var retries = 20
-        while retries > 0 {
-          try await Task.sleep(nanoseconds: 200_000_000)
+        for _ in 0..<15 {
+          try? await Task.sleep(nanoseconds: 200_000_000)
           if await self.checkHealth() {
-            print("🎉 Agent runtime ready at 127.0.0.1:\(self.port)")
             self.isRunning = true
             break
           }
-          retries -= 1
-        }
-        if !self.isRunning {
-          print("⚠️ Agent runtime health check timed out")
         }
       } catch {
-        print("❌ Failed to start agent runtime: \(error)")
+        print("❌ Failed to spawn gateway daemon: \(error.localizedDescription)")
       }
 
       self.isStarting = false
     }
   }
 
+  @discardableResult
+  public func ensureReady(timeoutSeconds: TimeInterval = 8.0) async -> Bool {
+    if isRunning, await checkHealth() {
+      return true
+    }
+    if !isStarting {
+      start()
+    }
+    let deadline = Date().addingTimeInterval(timeoutSeconds)
+    while Date() < deadline {
+      if await checkHealth() {
+        isRunning = true
+        return true
+      }
+      try? await Task.sleep(nanoseconds: 200_000_000)
+    }
+    return false
+  }
+
   public func stop() {
-    guard let proc = process, proc.isRunning else {
-      process = nil
-      isRunning = false
-      reclaimPortIfStale()
+    lifecycleLock.lock()
+    if isStopping {
+      lifecycleLock.unlock()
       return
     }
-    let pid = proc.processIdentifier
-    proc.terminate()
-    DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) {
-      // Also reap any grandchild mac-control-mcp left behind.
-      kill(pid, SIGKILL)
-      Self.killProcessesListeningOnPort(4096)
-    }
+    isStopping = true
+    let ownedProc = process
     process = nil
     isRunning = false
+    isStarting = false
+    lifecycleLock.unlock()
+
+    var gatewayPids = Set<Int32>()
+    if let proc = ownedProc, proc.isRunning {
+      gatewayPids.insert(proc.processIdentifier)
+    }
+    gatewayPids.formUnion(Self.listeningPids(onPort: port))
+
+    guard !gatewayPids.isEmpty else { return }
+
+    // Snapshot all child/descendant agent & PTY processes before the gateway exits
+    // so none can survive as orphans reparented to PID 1.
+    let descendants = Self.descendantPids(of: gatewayPids)
+    let allTargets = gatewayPids.union(descendants)
+
+    if let proc = ownedProc, proc.isRunning {
+      proc.terminate()
+    }
+    for pid in gatewayPids {
+      kill(pid, SIGTERM)
+    }
+
+    // Wait briefly for gateway's graceful shutdown to tear down child agents.
+    let deadline = Date().addingTimeInterval(1.5)
+    while Date() < deadline {
+      if !allTargets.contains(where: { Self.isProcessAlive($0) }) {
+        break
+      }
+      Thread.sleep(forTimeInterval: 0.05)
+    }
+
+    // Force-kill any remaining gateway or descendant agent processes.
+    for pid in allTargets where Self.isProcessAlive(pid) {
+      kill(pid, SIGKILL)
+    }
+    print("🛑 NotchAgent gateway and agent processes terminated (\(allTargets.count) PIDs)")
   }
 
   /// Kill any non-owned listener on our runtime port so a fresh agent+MCP can bind.
   private func reclaimPortIfStale() {
-    Self.killProcessesListeningOnPort(port)
-    // Wait for teardown so the next bind does not hit EADDRINUSE.
-    Thread.sleep(forTimeInterval: 1.0)
+    if Self.killProcessesListeningOnPort(port) {
+      // Wait for teardown so the next bind does not hit EADDRINUSE.
+      Thread.sleep(forTimeInterval: 1.0)
+    }
   }
 
-  private static func killProcessesListeningOnPort(_ port: Int) {
+  private static func isProcessAlive(_ pid: Int32) -> Bool {
+    guard pid > 1 else { return false }
+    if kill(pid, 0) == 0 { return true }
+    return errno == EPERM
+  }
+
+  private static func listeningPids(onPort port: Int) -> Set<Int32> {
     let task = Process()
     task.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
     task.arguments = ["-nP", "-iTCP:\(port)", "-sTCP:LISTEN", "-t"]
@@ -154,24 +189,80 @@ public final class AgentProcessManager: @unchecked Sendable {
       try task.run()
       task.waitUntilExit()
     } catch {
-      return
+      return []
     }
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     let text = String(data: data, encoding: .utf8) ?? ""
-    let pids = text.split(whereSeparator: { $0.isNewline || $0.isWhitespace })
-      .compactMap { Int32($0) }
-    for pid in Set(pids) where pid > 1 {
+    return Set(
+      text.split(whereSeparator: { $0.isNewline || $0.isWhitespace })
+        .compactMap { Int32($0) }
+        .filter { $0 > 1 }
+    )
+  }
+
+  private static func descendantPids(of rootPids: Set<Int32>) -> Set<Int32> {
+    guard !rootPids.isEmpty else { return [] }
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/bin/ps")
+    task.arguments = ["-eo", "pid=,ppid="]
+    let pipe = Pipe()
+    task.standardOutput = pipe
+    task.standardError = Pipe()
+    do {
+      try task.run()
+      task.waitUntilExit()
+    } catch {
+      return []
+    }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    let text = String(data: data, encoding: .utf8) ?? ""
+    return collectDescendantPids(fromPsOutput: text, rootPids: rootPids)
+  }
+
+  /// Parses `ps -eo pid=,ppid=` output and returns all descendant PIDs of `rootPids`.
+  public static func collectDescendantPids(fromPsOutput text: String, rootPids: Set<Int32>) -> Set<Int32> {
+    var childrenByParent: [Int32: [Int32]] = [:]
+    for line in text.split(whereSeparator: { $0.isNewline }) {
+      let parts = line.split(whereSeparator: { $0.isWhitespace })
+      guard parts.count >= 2,
+            let pid = Int32(parts[0]),
+            let ppid = Int32(parts[1]),
+            pid > 1 else { continue }
+      childrenByParent[ppid, default: []].append(pid)
+    }
+
+    var visited = Set<Int32>()
+    var queue = Array(rootPids)
+    while !queue.isEmpty {
+      let current = queue.removeFirst()
+      for child in childrenByParent[current] ?? [] where !rootPids.contains(child) && !visited.contains(child) {
+        visited.insert(child)
+        queue.append(child)
+      }
+    }
+    return visited
+  }
+
+  @discardableResult
+  private static func killProcessesListeningOnPort(_ port: Int) -> Bool {
+    let pids = listeningPids(onPort: port)
+    guard !pids.isEmpty else { return false }
+    let allTargets = pids.union(descendantPids(of: pids))
+    for pid in pids {
       print("🧹 Reclaiming port \(port) from pid \(pid)")
       kill(pid, SIGTERM)
-      usleep(400_000)
+    }
+    usleep(400_000)
+    for pid in allTargets where isProcessAlive(pid) {
       kill(pid, SIGKILL)
     }
+    return true
   }
 
   public func checkHealth() async -> Bool {
     guard let url = URL(string: "http://127.0.0.1:\(port)/health") else { return false }
     var request = URLRequest(url: url)
-    request.timeoutInterval = 1.0
+    request.timeoutInterval = 2.0
     do {
       let (data, response) = try await URLSession.shared.data(for: request)
       if let httpResp = response as? HTTPURLResponse, httpResp.statusCode == 200,
@@ -220,40 +311,31 @@ public final class AgentProcessManager: @unchecked Sendable {
     return nil
   }
 
-  private func findAgentScript() -> String? {
-    // Prefer the app-bundled runtime first so packaging updates actually take effect.
-    let appResources = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/agent/index.cjs")
+  private func findGatewayScript() -> String? {
+    // Prefer the app-bundled gateway first so packaging updates actually take effect.
+    let appResources = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/gateway/index.cjs")
     if FileManager.default.fileExists(atPath: appResources.path) {
       return appResources.path
     }
 
-    if let url = Bundle.main.url(forResource: "index", withExtension: "cjs", subdirectory: "agent") {
+    if let url = Bundle.main.url(forResource: "index", withExtension: "cjs", subdirectory: "gateway") {
       return url.path
     }
 
     #if SWIFT_PACKAGE
-    if let url = Bundle.module.url(forResource: "index", withExtension: "cjs", subdirectory: "agent") {
+    if let url = Bundle.module.url(forResource: "index", withExtension: "cjs", subdirectory: "gateway") {
       return url.path
     }
     #endif
 
     let cwd = FileManager.default.currentDirectoryPath
-    let devPath = (cwd as NSString).appendingPathComponent("agent/dist/index.cjs")
-    if FileManager.default.fileExists(atPath: devPath) { return devPath }
-    return nil
-  }
-
-  private func findMacControlBinary() -> String? {
-    let cwd = FileManager.default.currentDirectoryPath
-    let home = FileManager.default.homeDirectoryForCurrentUser.path
     let candidates = [
-      Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/mac-control-mcp").path,
-      (home as NSString).appendingPathComponent(".local/bin/mac-control-mcp"),
-      (cwd as NSString).appendingPathComponent(".build/release/mac-control-mcp"),
-      (cwd as NSString).appendingPathComponent(".build/debug/mac-control-mcp"),
+      (cwd as NSString).appendingPathComponent("gateway/dist/index.cjs"),
+      // Legacy path during migration
+      (cwd as NSString).appendingPathComponent("agent/dist/index.cjs"),
     ]
-    for path in candidates {
-      if FileManager.default.isExecutableFile(atPath: path) { return path }
+    for path in candidates where FileManager.default.fileExists(atPath: path) {
+      return path
     }
     return nil
   }

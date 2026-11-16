@@ -533,22 +533,6 @@
         mode: currentMode,
         lineCount: lines
       });
-
-      if (currentMode === 'normal') {
-        const cursor = getCaretOffset();
-        const textBeforeCursor = text.substring(0, cursor);
-        const atMatch = textBeforeCursor.match(/@(\S*)$/);
-        const slashMatch = text.match(/^\/(\S*)$/);
-        if (atMatch) {
-          postToSwift({ type: 'popover', kind: 'at', query: atMatch[1] });
-        } else if (slashMatch) {
-          postToSwift({ type: 'popover', kind: 'slash', query: slashMatch[1] });
-        } else {
-          postToSwift({ type: 'popover', kind: null });
-        }
-      } else {
-        postToSwift({ type: 'popover', kind: null });
-      }
     }
 
     function setMode(newMode) {
@@ -678,7 +662,6 @@
       }
 
       syncState();
-      postToSwift({ type: 'popover', kind: null });
     };
 
     window.notchClear = function() {
@@ -742,7 +725,6 @@
           setMode('normal');
           return;
         }
-        postToSwift({ type: 'popover', kind: null });
         editor.blur();
         return;
       }

@@ -5,5 +5,7 @@ ZeroPulse.app/
 build/
 .DS_Store
 node_modules/
+gateway/node_modules/
+gateway/dist/
 agent/node_modules/
 server/node_modules/

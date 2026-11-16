@@ -1,0 +1,28 @@
+{
+  "name": "notch-agent-gateway",
+  "version": "2.0.0",
+  "description": "NotchAgent local bridge daemon connecting to CLI agents, PTY, and telemetry",
+  "main": "dist/index.cjs",
+  "scripts": {
+    "build": "tsc --noEmit && esbuild src/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.cjs --external:node-pty",
+    "start": "node dist/index.cjs",
+    "test": "esbuild tests/test_all.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/test_all.cjs --external:node-pty && node dist/test_all.cjs && esbuild tests/test_session_option_catalog.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/test_session_option_catalog.cjs --external:node-pty && node dist/test_session_option_catalog.cjs && esbuild tests/test_cli_output_filter.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/test_cli_output_filter.cjs && node dist/test_cli_output_filter.cjs && esbuild tests/test_agent_session_harvester.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/test_agent_session_harvester.cjs --external:node-pty && node dist/test_agent_session_harvester.cjs",
+    "test:e2e": "esbuild tests/e2e_live_gateway.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/e2e_live_gateway.cjs --external:node-pty && node dist/e2e_live_gateway.cjs",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "chmod +x node_modules/node-pty/prebuilds/*/*spawn-helper 2>/dev/null || true"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "node-pty": "^1.1.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.1",
+    "@types/ws": "^8.5.13",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.2"
+  }
+}

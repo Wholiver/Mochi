@@ -13,7 +13,6 @@ public struct NotchMultilineEditor: NSViewRepresentable {
     var onSubmit: () -> Void
     var onLineCountChanged: ((Int) -> Void)? = nil
     var onAttachFile: (() -> Void)? = nil
-    var onPopoverChange: ((String?, String) -> Void)? = nil
 
     private static var cachedHTML: String?
 
@@ -25,8 +24,7 @@ public struct NotchMultilineEditor: NSViewRepresentable {
         placeholder: String = "",
         onSubmit: @escaping () -> Void,
         onLineCountChanged: ((Int) -> Void)? = nil,
-        onAttachFile: (() -> Void)? = nil,
-        onPopoverChange: ((String?, String) -> Void)? = nil
+        onAttachFile: (() -> Void)? = nil
     ) {
         self._text = text
         self._attachedFiles = attachedFiles
@@ -36,7 +34,6 @@ public struct NotchMultilineEditor: NSViewRepresentable {
         self.onSubmit = onSubmit
         self.onLineCountChanged = onLineCountChanged
         self.onAttachFile = onAttachFile
-        self.onPopoverChange = onPopoverChange
     }
 
     public func makeCoordinator() -> Coordinator {
@@ -248,8 +245,6 @@ public struct NotchMultilineEditor: NSViewRepresentable {
                    parent.isFocused.wrappedValue != focused {
                     parent.isFocused.wrappedValue = focused
                 }
-            case "popover":
-                parent.onPopoverChange?(body["kind"] as? String, (body["query"] as? String) ?? "")
             case "action":
                 if (body["action"] as? String) == "attachFile" {
                     parent.onAttachFile?()

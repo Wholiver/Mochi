@@ -76,12 +76,13 @@ public final class FullScreenDetector: NSObject, ObservableObject {
         // 初始评估当前状态（通过后台任务执行 IPC，避免阻塞主线程）
         evaluateFullScreenState()
 
-        // 建立低频防漏巡检定时器（1.2 秒），仅在刘海展开且开启全屏自动收起时巡检，防止极少数应用在当前 Space 原地全屏而未派发通知
+        // 建立低频防漏巡检定时器（1.2 秒）：在刘海展开且开启全屏自动收起时，或无物理刘海显示器需要检测全屏自动隐藏时巡检
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
-                guard AgentState.shared.isExpanded else { return }
-                guard AgentState.shared.config.autoCollapseOnFullScreen else { return }
+                let shouldMonitorNonNotchHide = !AgentState.shared.screenMetrics.hasPhysicalNotch
+                let shouldMonitorAutoCollapse = AgentState.shared.isExpanded && AgentState.shared.config.autoCollapseOnFullScreen
+                guard shouldMonitorNonNotchHide || shouldMonitorAutoCollapse else { return }
                 self.evaluateFullScreenState()
             }
         }
