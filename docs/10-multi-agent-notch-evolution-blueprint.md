@@ -1,4 +1,4 @@
-# NotchAgent 2.0: Multi-Agent macOS Notch Cockpit Evolution Blueprint (Phase 2)
+# Mochi 2.0: Multi-Agent macOS Notch Cockpit Evolution Blueprint (Phase 2)
 ## Autonomous Synthesis, Architectural Decisions, and KAMR Implementation Roadmap
 
 - **Coordinator**: `@coordinator` (Swarm Coordinator)
@@ -53,7 +53,7 @@ Based on the open-source benchmarks (`stablyai/orca`, `Paradev`, `getpaseo/paseo
 ### 2.1 Backend Bridge Architecture (`gateway/`)
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                              NotchAgent Gateway (:4096)                                │
+│                              Mochi Gateway (:4096)                                │
 │                                                                                        │
 │  [REST API]                [SSE Stream Engine]                 [PTY WebSocket Hub]     │
 │  GET /health               POST /api/chat                      WS /ws/pty/:sessionId   │

@@ -143,7 +143,10 @@ export function formatArgsSummary(args: any): string {
   try {
     const keys = Object.keys(args);
     if (keys.length === 0) return '';
-    if (keys.length === 1) return `${keys[0]}: ${JSON.stringify(args[keys[0]])}`;
+    if (keys.length === 1) {
+      if (args[keys[0]] === undefined) return '';
+      return `${keys[0]}: ${JSON.stringify(args[keys[0]])}`;
+    }
     return Object.entries(args)
       .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
       .join(', ');
@@ -199,7 +202,7 @@ export function classifyCodexJsonEvent(item: any): CodexJsonEmit {
     const target = (nested.type ? nested : item) || {};
     const callId = String(target.id || target.call_id || target.callId || `codex-tool-${Date.now()}`);
     const tool = String(target.name || target.tool || (target.type === 'command_execution' ? 'bash' : 'tool'));
-    const summary = formatArgsSummary(target.arguments || target.args || target.input || { command: target.command });
+    const summary = formatArgsSummary(target.arguments || target.args || target.input || (target.command ? { command: target.command } : undefined));
     const isStarted = item.type === 'item.started' || target.status === 'running' || target.status === 'in_progress';
     if (isStarted) {
       return {

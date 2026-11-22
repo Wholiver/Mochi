@@ -1,5 +1,5 @@
 {
-  "name": "notch-agent-workspace",
+  "name": "mochi-workspace",
   "version": "2.0.0",
   "private": true,
   "description": "macOS Browser-Resident, Notch-Inspired Multi-Agent Cockpit",

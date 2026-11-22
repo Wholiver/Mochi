@@ -17,7 +17,7 @@ In modern AI-assisted software engineering, the user interface is no longer a si
 When connected to live agent harnesses via the Agent Client Protocol (ACP) or Server-Sent Events (SSE), this execution stream emits high-frequency telemetry at rates of up to **200 events per second**. If rendered naively as appending text blocks, the interface rapidly degenerates into visual chaos: the screen flickers violently, layout reflows lock the JavaScript main thread, terminal outputs flood the viewport, and the developer suffers severe cognitive fatigue.
 
 ```
- Naive Stream Rendering (Visual Chaos)          NotchAgent High-Fidelity Rendering
+ Naive Stream Rendering (Visual Chaos)          Mochi High-Fidelity Rendering
  ┌────────────────────────────────────────┐     ┌────────────────────────────────────────┐
  │ User: Fix the bug in auth.ts           │     │ User: Fix the bug in auth.ts           │
  │ Agent: Looking at files...             │     ├────────────────────────────────────────┤
@@ -37,7 +37,7 @@ When connected to live agent harnesses via the Agent Client Protocol (ACP) or Se
 ```
 
 ### Core Design Mission for the macOS Notch Cockpit
-`NotchAgent` transforms the physical MacBook Notch (`width ≈ 640px - 840px`, `height ≈ 480px - 580px`) into an ambient, high-density **AI Cockpit**. The rendering architecture must satisfy four non-negotiable criteria:
+`Mochi` transforms the physical MacBook Notch (`width ≈ 640px - 840px`, `height ≈ 480px - 580px`) into an ambient, high-density **AI Cockpit**. The rendering architecture must satisfy four non-negotiable criteria:
 1. **Discrete High-Fidelity Block Deconstruction**: Every phase of agent cognition and execution—reasoning accordions, markdown bodies, syntax-highlighted code fences, tool status pills, inline micro-diffs, folded stdout/stderr, hierarchical sub-tasks, and permission gates—must be rendered as self-contained, typed, interactive components.
 2. **Cognitive Noise Suppression & Auto-Collapsing**: Transient operations (file inspections, grep searches, passing unit tests) must expand dynamically during live execution to provide feedback, and automatically collapse into 28px single-line status pills upon completion, keeping the developer's attention anchored to actionable outcomes.
 3. **60fps/120fps Zero-Flicker Streaming Engine**: High-frequency token deltas and tool updates must be decoupled from the React rendering tree via RequestAnimationFrame (rAF) batching and token buffer accumulators, preventing layout thrashing and DOM bloating.
@@ -93,7 +93,7 @@ To establish a definitive rendering architecture, we conducted deep clean-room r
 #### 3. Zed AI (Zed Industries)
 - **GPU-Accelerated Rendering (GPUI)**: Zed compiles its UI in Rust directly to Metal (macOS) and Vulkan. Text insertion happens directly in the text layout buffer at 120fps with zero DOM overhead.
 - **Inline Editor Integration**: Instead of rendering diffs in a separate chat bubble, Zed streams code modifications directly into the active editor buffer using virtual ghost text and colored line gutters, offering instant `⌘Enter` accept and `Esc` reject keybindings.
-- **Lessons for NotchAgent**: Web-resident cockpits cannot access GPUI directly, but can replicate the zero-overhead feel using virtualized message lists, CSS `contain: content`, and pre-compiled diff hunks.
+- **Lessons for Mochi**: Web-resident cockpits cannot access GPUI directly, but can replicate the zero-overhead feel using virtualized message lists, CSS `contain: content`, and pre-compiled diff hunks.
 
 #### 4. Toad (`batrachianai/toad`)
 - **Action Timeline Model**: Visualizes agent execution as a linear chronological timeline: Prompt $\rightarrow$ Reasoning $\rightarrow$ Tool Invocations $\rightarrow$ Code Diffs $\rightarrow$ Final Response.
@@ -112,7 +112,7 @@ To establish a definitive rendering architecture, we conducted deep clean-room r
 
 ## 3. Deconstruction of the Agent Execution Stream: The 9 Discrete UI Blocks
 
-An agent execution turn is not a continuous string of tokens, but an asynchronous state machine emitting heterogeneous events. In `NotchAgent`, the gateway translates incoming ACP JSON-RPC notifications and headless CLI streams into standardized SSE events. The frontend decomposes this stream into **9 discrete high-fidelity component blocks**:
+An agent execution turn is not a continuous string of tokens, but an asynchronous state machine emitting heterogeneous events. In `Mochi`, the gateway translates incoming ACP JSON-RPC notifications and headless CLI streams into standardized SSE events. The frontend decomposes this stream into **9 discrete high-fidelity component blocks**:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -201,7 +201,7 @@ Renders conversational prose, natural language explanations, lists, tables, and 
 
 #### Streaming Pipeline Mechanics
 - **The Micro-Chunk Bottleneck**: When LLMs stream text, SSE events arrive in tiny deltas of 1 to 4 characters every 8-20 milliseconds. Feeding every micro-delta directly into a full Markdown AST parser (e.g., `remark` / `marked`) forces the browser to re-parse the entire message AST, rebuild the Virtual DOM, and recalculate CSS styles hundreds of times per second.
-- **RAF Token Accumulator**: NotchAgent uses an internal buffer queue that accumulates token chunks. The UI is flushed only on `requestAnimationFrame` boundaries (capped at 60fps / 16.6ms or 120fps / 8.3ms on ProMotion displays).
+- **RAF Token Accumulator**: Mochi uses an internal buffer queue that accumulates token chunks. The UI is flushed only on `requestAnimationFrame` boundaries (capped at 60fps / 16.6ms or 120fps / 8.3ms on ProMotion displays).
 - **Incomplete Markdown Safeguards**: Unclosed markdown tokens (e.g. trailing `**`, unclosed backticks ```` ``` ````, unclosed link brackets `[text](...`) are buffered or dynamically completed with virtual closing tags to prevent ugly parser flash.
 - **Typography & Word-Break Discipline**: Uses `--font-anthropic-sans` with `word-break: break-word` and `overflow-wrap: anywhere`, guaranteeing that long file paths (`/Users/developer/project/src/core/very-long-module-name.ts`) never trigger horizontal layout clipping within the 640px notch envelope.
 
@@ -395,7 +395,7 @@ When a coding agent runs comprehensive test suites or indexes deep repositories,
 - **Layout Thrashing**: Rapid measurements (`scrollTop`, `offsetHeight`) trigger expensive forced synchronous layouts.
 - **Scroll Viewport Fight**: The auto-scroll script fights the developer's mouse wheel, creating uncontrollable viewport oscillation.
 
-NotchAgent solves this through a **3-Tier Noise Reduction & Stream Processing Pipeline**:
+Mochi solves this through a **3-Tier Noise Reduction & Stream Processing Pipeline**:
 
 ```
  ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -466,7 +466,7 @@ When an agent inspects project architecture, it frequently calls `file_read` or 
 Standard CSS linear gradients (`linear-gradient(to bottom, transparent, black)`) exhibit noticeable visual stepping and color banding on Apple Liquid Retina XDR displays due to the non-linear gamma response of human vision.
 
 #### The 7-Stop Non-Linear Mathematical Solution
-Extracted from clean-room forensic analysis of Anthropic's Claude Desktop (`open-claude-ui`), NotchAgent uses a **7-stop power-law alpha distribution** approximating $y \approx x^{1.5}$:
+Extracted from clean-room forensic analysis of Anthropic's Claude Desktop (`open-claude-ui`), Mochi uses a **7-stop power-law alpha distribution** approximating $y \approx x^{1.5}$:
 
 ```
 Alpha Curve: y = x^1.5
@@ -486,7 +486,7 @@ Alpha Curve: y = x^1.5
 
 #### Production CSS Implementation
 ```css
-/* NotchAgent 7-Stop Non-Linear Alpha Fade Mask */
+/* Mochi 7-Stop Non-Linear Alpha Fade Mask */
 .notch-scroll-fade-y {
   --cds-fade-size: 28px;
   mask-image: linear-gradient(
@@ -609,7 +609,7 @@ Production-grade implementation adhering strictly to Claude Design System (CDS) 
 
 ```tsx
 /**
- * NotchAgent - ThinkingAccordion.tsx
+ * Mochi - ThinkingAccordion.tsx
  * Production-grade reasoning accordion with CDS 3-dot silent wave and live stream mutex.
  */
 
@@ -738,7 +738,7 @@ High-density, progressive-disclosure tool status pill with live duration counter
 
 ```tsx
 /**
- * NotchAgent - ToolCallPill.tsx
+ * Mochi - ToolCallPill.tsx
  * High-density tool call status pill with progressive disclosure and drawer inspection.
  */
 
@@ -888,7 +888,7 @@ High-density Git unified micro-diff viewer with strict `tabular-nums` line numbe
 
 ```tsx
 /**
- * NotchAgent - InlineDiffHunk.tsx
+ * Mochi - InlineDiffHunk.tsx
  * High-density micro-diff inspection card with per-hunk line gutter and one-click actions.
  */
 
@@ -1012,7 +1012,7 @@ Risk-graded security approval dialog handling ACP `session/request_permission` e
 
 ```tsx
 /**
- * NotchAgent - PermissionGuard.tsx
+ * Mochi - PermissionGuard.tsx
  * Security interception card for high-risk CLI actions with 4-tier risk grading.
  */
 
@@ -1138,7 +1138,7 @@ High-performance RequestAnimationFrame (rAF) batch accumulator hook that prevent
 
 ```ts
 /**
- * NotchAgent - useEventThrottle.ts
+ * Mochi - useEventThrottle.ts
  * Decouples high-frequency agent streaming events from React's Virtual DOM reconciliation.
  */
 
@@ -1197,7 +1197,7 @@ To validate that the rendering engine meets production standards for responsiven
 
 ## 8. Master Conclusion & Engineering Roadmap
 
-By deconstructing the agent execution cycle into discrete, high-fidelity blocks—Reasoning Accordions, Streaming Markdown, Syntax-Highlighted Code Fences, Tool Status Pills, Inline Micro-Diffs, Folded Log Drawers, Sub-Task Checklists, and Security Permission Gates—`NotchAgent` achieves an unprecedented standard of developer tranquility and ambient intelligence.
+By deconstructing the agent execution cycle into discrete, high-fidelity blocks—Reasoning Accordions, Streaming Markdown, Syntax-Highlighted Code Fences, Tool Status Pills, Inline Micro-Diffs, Folded Log Drawers, Sub-Task Checklists, and Security Permission Gates—`Mochi` achieves an unprecedented standard of developer tranquility and ambient intelligence.
 
 Coupled with the **3-Tier Noise Reduction Architecture** (RAF token accumulation, dynamic auto-collapsing after 600ms, and the 7-stop non-linear scroll fade mask), the macOS Notch Cockpit guarantees that even the most aggressive, high-volume autonomous agent workflows remain crisp, responsive, and completely under developer control.
 

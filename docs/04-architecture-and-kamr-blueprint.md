@@ -1,4 +1,4 @@
-# NotchAgent: Unified Architecture & KAMR Blueprint (Phase 2)
+# Mochi: Unified Architecture & KAMR Blueprint (Phase 2)
 ## Multi-Agent macOS Notch Cockpit & Local ACP Bridge Specification
 
 - **Lead Author**: `@backend_researcher` (MultiAgent-Backend-Researcher)
@@ -17,7 +17,7 @@ This blueprint unifies the findings of the three foundational Phase 1 investigat
 - **Track 1C ([03-macos-notch-ux-research.md](file:///Users/huchenrui/roblox/docs/03-macos-notch-ux-research.md))**: Spatial kinematics, spring physics ($\zeta = 0.84$), Claude Design System (CDS) token hierarchies, 7-stop scroll fade masks, and the Bloub Mascot reactive state machine.
 
 ### The Core Architectural Paradigm
-`NotchAgent` **does not execute its own internal `while (tool_calls)` reasoning loop**. Instead, it serves as a lightweight, ambient, resident **macOS Control Plane** that bridges the physical MacBook Notch (and full-screen displays) to external coding CLI agents (`claude`, `codex`, `gemini`, `opencode`, `cursor`, `aider`) and local desktop automation (`mac-control-mcp`).
+`Mochi` **does not execute its own internal `while (tool_calls)` reasoning loop**. Instead, it serves as a lightweight, ambient, resident **macOS Control Plane** that bridges the physical MacBook Notch (and full-screen displays) to external coding CLI agents (`claude`, `codex`, `gemini`, `opencode`, `cursor`, `aider`) and local desktop automation (`mac-control-mcp`).
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────────────┐
@@ -25,7 +25,7 @@ This blueprint unifies the findings of the three foundational Phase 1 investigat
 │                                                                                         │
 │  ┌──────────────────────────────────────────┐  ┌─────────────────────────────────────┐  │
 │  │   Native macOS Panel (AppKit/SwiftUI)    │  │    Browser-Resident Web Cockpit     │  │
-│  │   Sources/NotchAgent/UI/NotchView.swift  │  │    web/src/ (HTML5 / React / CSS)   │  │
+│  │   Sources/Mochi/UI/NotchView.swift  │  │    web/src/ (HTML5 / React / CSS)   │  │
 │  │   - Anchored at physical hardware notch  │  │    - Full-fidelity visual clone     │  │
 │  │   - Carbon ⌥Space hotkey & bezel ears    │  │    - Standalone browser / mobile tab│  │
 │  │   - BloubView WKWebView pool             │  │    - Embedded xterm.js terminal     │  │
@@ -119,23 +119,23 @@ The table below prescribes the concrete file-by-file engineering roadmap across 
 | **Web** | `web/src/components/PermissionGuard.tsx`| **ADD** | Inline high-risk command interception modal showing proposed shell/file operations with confirmation buttons. | `@frontend_engineer` |
 | **Web** | `web/src/components/InboxTray.tsx` | **ADD** | Multi-agent task inbox: list of parallel sessions, status badges (Running, Waiting, Done), resume/kill buttons. | `@frontend_engineer` |
 | **Web** | `web/src/components/SettingsModal.tsx`| **ADD** | Settings drawer: active provider override, workspace directory, hotkey config, mascot shape picker. | `@frontend_engineer` |
-| **Swift UI**| `Sources/NotchAgent/AgentBridge/AgentProcessManager.swift` | **MODIFY** | Replace disabled stub with background daemon lifecycle: auto-launches `node gateway/dist/index.cjs` on port 4096 if offline. | `@daemon_engineer` |
-| **Swift UI**| `Sources/NotchAgent/AgentBridge/AgentClient.swift` | **MODIFY** | Add support for fetching `/api/telemetry/heatmap` and dynamic `/api/agents` to populate UI states. | `@daemon_engineer` |
-| **Swift UI**| `Sources/NotchAgent/UI/ActivityHeatmapView.swift` | **MODIFY** | Wire real telemetry from `AgentClient` / daemon to replace the mock `seededCount` LCG algorithm. | `@frontend_engineer` |
-| **Swift UI**| `Sources/NotchAgent/UI/NotchView.swift` | **KEEP** | Core native macOS notch presentation view with AppKit panel anchoring and corner resizing. | Unchanged |
-| **Swift UI**| `Sources/NotchAgent/UI/BloubView.swift` | **KEEP** | Native WKWebView wrapper for the Bloub SVG mascot. | Unchanged |
-| **Swift UI**| `Sources/NotchAgent/UI/NotchShape.swift` | **KEEP** | Precise Bezier path with concave top ear radii and convex bottom corners. | Unchanged |
-| **Swift UI**| `Sources/NotchAgent/UI/OpenCodePromptBar.swift` | **KEEP** | Rich input bar with attachment pill chips. | Unchanged |
+| **Swift UI**| `Sources/Mochi/AgentBridge/AgentProcessManager.swift` | **MODIFY** | Replace disabled stub with background daemon lifecycle: auto-launches `node gateway/dist/index.cjs` on port 4096 if offline. | `@daemon_engineer` |
+| **Swift UI**| `Sources/Mochi/AgentBridge/AgentClient.swift` | **MODIFY** | Add support for fetching `/api/telemetry/heatmap` and dynamic `/api/agents` to populate UI states. | `@daemon_engineer` |
+| **Swift UI**| `Sources/Mochi/UI/ActivityHeatmapView.swift` | **MODIFY** | Wire real telemetry from `AgentClient` / daemon to replace the mock `seededCount` LCG algorithm. | `@frontend_engineer` |
+| **Swift UI**| `Sources/Mochi/UI/NotchView.swift` | **KEEP** | Core native macOS notch presentation view with AppKit panel anchoring and corner resizing. | Unchanged |
+| **Swift UI**| `Sources/Mochi/UI/BloubView.swift` | **KEEP** | Native WKWebView wrapper for the Bloub SVG mascot. | Unchanged |
+| **Swift UI**| `Sources/Mochi/UI/NotchShape.swift` | **KEEP** | Precise Bezier path with concave top ear radii and convex bottom corners. | Unchanged |
+| **Swift UI**| `Sources/Mochi/UI/OpenCodePromptBar.swift` | **KEEP** | Rich input bar with attachment pill chips. | Unchanged |
 | **MacControl**| `Sources/MacControlKit/*` | **KEEP** | 3-Tier Execution Funnel (T0 Silent System, T1 Semantic AX Tree, T2 Vision OCR). | Unchanged |
 | **MacControl**| `Sources/MacControlMCP/*` | **KEEP** | Standalone stdio MCP server executable (`mac-control-mcp`). | Unchanged |
-| **Scripts** | `scripts/package-app.sh` | **MODIFY** | Update packaging script to build and embed `gateway/dist/index.cjs` and `web/dist` inside `NotchAgent.app/Contents/Resources`. | `@verifier` |
+| **Scripts** | `scripts/package-app.sh` | **MODIFY** | Update packaging script to build and embed `gateway/dist/index.cjs` and `web/dist` inside `Mochi.app/Contents/Resources`. | `@verifier` |
 | **Build** | `Package.swift` | **KEEP** | SPM package definition remains dependency-free and clean. | Unchanged |
 
 ---
 
 ## 3. End-to-End Dual-Mode Architecture
 
-The cornerstone of the `NotchAgent` experience is the seamless transition between **Chat Bubble Mode** and **Terminal PTY Mode**:
+The cornerstone of the `Mochi` experience is the seamless transition between **Chat Bubble Mode** and **Terminal PTY Mode**:
 
 ```
                        User Prompt Entered
@@ -221,13 +221,13 @@ The cornerstone of the `NotchAgent` experience is the seamless transition betwee
 
 ---
 
-### 4.3 Native Swift Shell Bridge Updates (`Sources/NotchAgent/`)
+### 4.3 Native Swift Shell Bridge Updates (`Sources/Mochi/`)
 
 #### 1. Auto-Spawning Gateway Daemon (`AgentProcessManager.swift`)
 - When `AgentClient.swift` detects port 4096 is offline:
   1. Searches for Node runtime via `findNodeExecutable()` (`~/.nvm`, `/opt/homebrew/bin/node`, Bun).
   2. Resolves gateway script path via `findGatewayScript()` (`Contents/Resources/gateway/index.cjs` or `gateway/dist/index.cjs`).
-  3. Spawns the gateway daemon as a background child process, redirecting stdout/stderr to `~/.config/notch-agent/gateway.log`.
+  3. Spawns the gateway daemon as a background child process, redirecting stdout/stderr to `~/.config/mochi/gateway.log`.
   4. Awaits healthcheck response at `http://127.0.0.1:4096/health` before dispatching chat requests.
 
 #### 2. Dynamic Heatmap & Agent State Hydration (`AgentClient.swift`)
@@ -256,7 +256,7 @@ The cornerstone of the `NotchAgent` experience is the seamless transition betwee
    - `TerminalView.tsx`: `xterm.js` connected to `/ws/pty/:sessionId`.
    - `InboxTray.tsx`: Task switcher with status badges.
    - `ComposerPill.tsx`: Multi-modal input bar with agent selector dropdown.
-4. **Wire Swift Shell**: Update `ActivityHeatmapView.swift` and `AgentProcessManager.swift` in `Sources/NotchAgent/` to connect cleanly to the daemon.
+4. **Wire Swift Shell**: Update `ActivityHeatmapView.swift` and `AgentProcessManager.swift` in `Sources/Mochi/` to connect cleanly to the daemon.
 
 ---
 

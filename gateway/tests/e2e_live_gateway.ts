@@ -11,7 +11,7 @@ async function wait(ms: number) {
 }
 
 async function runE2E() {
-  console.log('🚀 [E2E] Starting live NotchAgent Gateway E2E Verification...');
+  console.log('🚀 [E2E] Starting live Mochi Gateway E2E Verification...');
 
   // 1. Spawn gateway daemon
   const daemonProc: ChildProcess = spawn('node', ['dist/index.cjs'], {
@@ -112,17 +112,17 @@ async function runE2E() {
     });
 
     // Send input frame
-    ws.send(JSON.stringify({ type: 'input', data: 'echo "__NOTCH_AGENT_E2E_OK__"\r' }));
+    ws.send(JSON.stringify({ type: 'input', data: 'echo "__MOCHI_E2E_OK__"\r' }));
 
     // Wait for output or prompt
     for (let i = 0; i < 20; i++) {
       await wait(150);
-      if (ptyOutputReceived.includes('__NOTCH_AGENT_E2E_OK__')) {
+      if (ptyOutputReceived.includes('__MOCHI_E2E_OK__')) {
         break;
       }
     }
 
-    assert(ptyOutputReceived.includes('__NOTCH_AGENT_E2E_OK__'), 'PTY did not echo input frame');
+    assert(ptyOutputReceived.includes('__MOCHI_E2E_OK__'), 'PTY did not echo input frame');
     console.log('✅ [E2E] WebSocket PTY bidirectional echo verified');
 
     // Test resize frame

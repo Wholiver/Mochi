@@ -7,6 +7,7 @@ export interface ActiveToolBlock {
   rawJson: string;
   args: Record<string, any>;
   startTime: number;
+  parentCallId?: string;
 }
 
 export function formatArgsSummary(args: Record<string, any>): string {
@@ -33,6 +34,8 @@ export function formatArgsSummary(args: Record<string, any>): string {
 export class StreamJsonTransformer {
   private buffer = '';
   private activeTools = new Map<number, ActiveToolBlock>();
+  private toolById = new Map<string, ActiveToolBlock>();
+  private subagentNames = new Map<string, string>();
   /** Claude / stream-json provider session id (system init). */
   private capturedSessionId: string | null = null;
   private thinkingStartTime: number | null = null;
@@ -40,6 +43,79 @@ export class StreamJsonTransformer {
 
   public getCapturedSessionId(): string | null {
     return this.capturedSessionId;
+  }
+
+  public getSubagentName(subagentId?: string): string | undefined {
+    if (!subagentId) return undefined;
+    return this.subagentNames.get(subagentId);
+  }
+
+  private registerSubagentIfNeeded(block: ActiveToolBlock) {
+    const lower = block.name.toLowerCase();
+    if (lower === 'task' || lower === 'agent' || lower === 'subagent') {
+      const label =
+        (typeof block.args?.subagent_type === 'string' && block.args.subagent_type.trim()) ||
+        (typeof block.args?.description === 'string' && block.args.description.trim()) ||
+        (typeof block.args?.name === 'string' && block.args.name.trim()) ||
+        'Subagent';
+      this.subagentNames.set(block.id, label);
+    }
+  }
+
+  private emitDerivedToolEvents(block: ActiveToolBlock, onEvent: (event: SseEvent) => void) {
+    const lower = block.name.toLowerCase();
+    // TodoWrite -> todo_sync
+    if (lower === 'todowrite' && Array.isArray(block.args?.todos)) {
+      const todos = block.args.todos.map((t: any, idx: number) => ({
+        id: String(t?.id || `todo-${idx}`),
+        content: String(t?.content || t?.activeForm || ''),
+        status:
+          t?.status === 'in_progress' || t?.status === 'completed' || t?.status === 'cancelled'
+            ? t.status
+            : ('pending' as const),
+      }));
+      onEvent({
+        type: 'todo_sync',
+        todos,
+        subagentId: block.parentCallId,
+      });
+    }
+
+    // Edit / Write -> diff_hunk
+    if ((lower === 'edit' || lower === 'multiedit' || lower === 'write') && (block.args?.file_path || block.args?.path)) {
+      const filePath = String(block.args.file_path || block.args.path);
+      let patchLines: string[] = [];
+      let additions = 0;
+      let deletions = 0;
+
+      if (lower === 'write' && typeof block.args.content === 'string') {
+        const lines = block.args.content.split('\n');
+        additions = lines.length;
+        patchLines = lines.slice(0, 80).map((l: string) => `+${l}`);
+      } else if (typeof block.args.old_string === 'string' && typeof block.args.new_string === 'string') {
+        const oldLines = block.args.old_string.split('\n');
+        const newLines = block.args.new_string.split('\n');
+        deletions = oldLines.length;
+        additions = newLines.length;
+        patchLines = [
+          ...oldLines.slice(0, 40).map((l: string) => `-${l}`),
+          ...newLines.slice(0, 40).map((l: string) => `+${l}`),
+        ];
+      }
+
+      if (patchLines.length > 0) {
+        onEvent({
+          type: 'diff_hunk',
+          hunk: {
+            filePath,
+            status: lower === 'write' ? 'added' : 'modified',
+            additions,
+            deletions,
+            patch: patchLines.join('\n'),
+          },
+        });
+      }
+    }
   }
 
   public pushChunk(chunk: string, onEvent: (event: SseEvent) => void) {
@@ -114,11 +190,69 @@ export class StreamJsonTransformer {
   }
 
   private processItem(item: any, onEvent: (event: SseEvent) => void) {
+    if (!item || typeof item !== 'object') return;
     this.captureSessionIdFromItem(item);
+    const parentCallId =
+      typeof item.parent_tool_use_id === 'string' && item.parent_tool_use_id
+        ? item.parent_tool_use_id
+        : undefined;
+    const subagentName = parentCallId ? this.subagentNames.get(parentCallId) : undefined;
 
     // Orca-style: Claude system init carries session_id for --resume
     if (item.type === 'system' && (item.subtype === 'init' || item.session_id)) {
       this.captureSessionIdFromItem(item);
+      return;
+    }
+
+    // 0. Verbose Claude assistant message envelope (especially for subagent messages with parent_tool_use_id)
+    if (item.type === 'assistant' && Array.isArray(item.message?.content)) {
+      for (const block of item.message.content) {
+        if (block?.type === 'thinking' && block.thinking) {
+          onEvent({
+            type: 'thinking',
+            content: block.thinking,
+            duration: 0.5,
+            isComplete: true,
+            parentCallId,
+            subagentId: parentCallId,
+            subagentName,
+          });
+        } else if (block?.type === 'text' && block.text) {
+          onEvent({
+            type: 'text_delta',
+            content: block.text,
+            parentCallId,
+            subagentId: parentCallId,
+            subagentName,
+          });
+        } else if (block?.type === 'tool_use') {
+          const id = block.id || `tool-${Date.now()}`;
+          if (!this.toolById.has(id)) {
+            const toolBlock: ActiveToolBlock = {
+              id,
+              name: block.name || 'tool',
+              rawJson: '',
+              args: block.input || {},
+              startTime: Date.now(),
+              parentCallId,
+            };
+            this.toolById.set(id, toolBlock);
+            this.registerSubagentIfNeeded(toolBlock);
+            this.emitDerivedToolEvents(toolBlock, onEvent);
+            onEvent({
+              type: 'tool_call',
+              callId: toolBlock.id,
+              tool: toolBlock.name,
+              summary: formatArgsSummary(toolBlock.args),
+              status: 'running',
+              duration: 0,
+              parentCallId,
+              subagentId: parentCallId,
+              subagentName,
+            });
+          }
+        }
+      }
       return;
     }
 
@@ -155,8 +289,11 @@ export class StreamJsonTransformer {
           rawJson: '',
           args: block.input || {},
           startTime: Date.now(),
+          parentCallId,
         };
         this.activeTools.set(item.index, toolBlock);
+        this.toolById.set(toolBlock.id, toolBlock);
+        this.registerSubagentIfNeeded(toolBlock);
         onEvent({
           type: 'status',
           status: 'acting',
@@ -168,12 +305,18 @@ export class StreamJsonTransformer {
           summary: formatArgsSummary(toolBlock.args),
           status: 'running',
           duration: 0,
+          parentCallId,
+          subagentId: parentCallId,
+          subagentName,
         });
         onEvent({
           type: 'tool_start',
           tool: toolBlock.name,
           callId: toolBlock.id,
           args: toolBlock.args,
+          parentCallId,
+          subagentId: parentCallId,
+          subagentName,
         });
       }
       return;
@@ -217,7 +360,11 @@ export class StreamJsonTransformer {
             toolBlock.args = JSON.parse(toolBlock.rawJson);
           } catch {}
         }
+        this.registerSubagentIfNeeded(toolBlock);
+        this.emitDerivedToolEvents(toolBlock, onEvent);
         const duration = Math.max(0.1, Math.round(((Date.now() - toolBlock.startTime) / 1000) * 10) / 10);
+        const effectiveParent = toolBlock.parentCallId || parentCallId;
+        const effectiveSubName = effectiveParent ? this.subagentNames.get(effectiveParent) : undefined;
         onEvent({
           type: 'tool_call',
           callId: toolBlock.id,
@@ -225,12 +372,18 @@ export class StreamJsonTransformer {
           summary: formatArgsSummary(toolBlock.args),
           status: 'running',
           duration,
+          parentCallId: effectiveParent,
+          subagentId: effectiveParent,
+          subagentName: effectiveSubName,
         });
         onEvent({
           type: 'tool_start',
           tool: toolBlock.name,
           callId: toolBlock.id,
           args: toolBlock.args,
+          parentCallId: effectiveParent,
+          subagentId: effectiveParent,
+          subagentName: effectiveSubName,
         });
       }
       return;
@@ -241,13 +394,17 @@ export class StreamJsonTransformer {
       const callId = item.tool_use_id || item.callId || 'unknown';
       const resultText = typeof item.content === 'string' ? item.content : JSON.stringify(item.content);
       const isError = Boolean(item.is_error || item.isError);
-      let foundBlock: ActiveToolBlock | undefined;
-      for (const b of this.activeTools.values()) {
-        if (b.id === callId) {
-          foundBlock = b;
-          break;
+      let foundBlock: ActiveToolBlock | undefined = this.toolById.get(callId);
+      if (!foundBlock) {
+        for (const b of this.activeTools.values()) {
+          if (b.id === callId) {
+            foundBlock = b;
+            break;
+          }
         }
       }
+      const effectiveParent = foundBlock?.parentCallId || parentCallId;
+      const effectiveSubName = effectiveParent ? this.subagentNames.get(effectiveParent) : undefined;
       const duration = foundBlock ? Math.max(0.1, Math.round(((Date.now() - foundBlock.startTime) / 1000) * 10) / 10) : 0.5;
       const shortOutput = resultText.length > 300 ? resultText.slice(0, 300) + '...' : resultText;
       onEvent({
@@ -258,12 +415,18 @@ export class StreamJsonTransformer {
         status: isError ? 'failed' : 'completed',
         duration,
         output: shortOutput,
+        parentCallId: effectiveParent,
+        subagentId: effectiveParent,
+        subagentName: effectiveSubName,
       });
       onEvent({
         type: 'tool_result',
         callId,
         result: resultText,
         isError,
+        parentCallId: effectiveParent,
+        subagentId: effectiveParent,
+        subagentName: effectiveSubName,
       });
       return;
     }
@@ -275,13 +438,17 @@ export class StreamJsonTransformer {
           const resultStr = typeof sub.content === 'string' ? sub.content : JSON.stringify(sub.content);
           const isError = Boolean(sub.is_error);
           const callId = sub.tool_use_id || 'unknown';
-          let foundBlock: ActiveToolBlock | undefined;
-          for (const b of this.activeTools.values()) {
-            if (b.id === callId) {
-              foundBlock = b;
-              break;
+          let foundBlock: ActiveToolBlock | undefined = this.toolById.get(callId);
+          if (!foundBlock) {
+            for (const b of this.activeTools.values()) {
+              if (b.id === callId) {
+                foundBlock = b;
+                break;
+              }
             }
           }
+          const effectiveParent = foundBlock?.parentCallId || parentCallId;
+          const effectiveSubName = effectiveParent ? this.subagentNames.get(effectiveParent) : undefined;
           const duration = foundBlock ? Math.max(0.1, Math.round(((Date.now() - foundBlock.startTime) / 1000) * 10) / 10) : 0.5;
           const shortOutput = resultStr.length > 300 ? resultStr.slice(0, 300) + '...' : resultStr;
           onEvent({
@@ -292,12 +459,18 @@ export class StreamJsonTransformer {
             status: isError ? 'failed' : 'completed',
             duration,
             output: shortOutput,
+            parentCallId: effectiveParent,
+            subagentId: effectiveParent,
+            subagentName: effectiveSubName,
           });
           onEvent({
             type: 'tool_result',
             callId,
             result: resultStr,
             isError,
+            parentCallId: effectiveParent,
+            subagentId: effectiveParent,
+            subagentName: effectiveSubName,
           });
         }
       }

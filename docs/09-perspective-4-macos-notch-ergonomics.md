@@ -40,7 +40,7 @@
    - [6.4 Bi-Directional Full-Display Gaze Tracking & Saccades Math](#64-bi-directional-full-display-gaze-tracking--saccades-math)
    - [6.5 Agent Event Stream & ACP Protocol State Mapping](#65-agent-event-stream--acp-protocol-state-mapping)
 7. [Implementation Blueprint for Swift Native & Web Cockpits](#7-implementation-blueprint-for-swift-native--web-cockpits)
-   - [7.1 Swift Native Architecture (`Sources/NotchAgent/UI/`)](#71-swift-native-architecture-sourcesnotchagentui)
+   - [7.1 Swift Native Architecture (`Sources/Mochi/UI/`)](#71-swift-native-architecture-sourcesmochiui)
    - [7.2 Browser-Resident Web Cockpit Architecture (`web/src/`)](#72-browser-resident-web-cockpit-architecture-websrc)
    - [7.3 CSS Design Tokens (`notch-tokens.css`)](#73-css-design-tokens-notch-tokenscss)
    - [7.4 Performance & 60 FPS GPU Rendering Budget](#74-performance--60-fps-gpu-rendering-budget)
@@ -52,7 +52,7 @@
 
 The modern Apple MacBook Liquid Retina XDR display features a physical camera housing cutout—the **macOS Notch** (`width: 180-214px, height: 32-38px`). Traditionally treated as an intrusive visual blindspot, premier macOS utility creators have attempted to repurpose this real estate for media players, file shelves, and HUDs. However, hosting a **full-featured, multi-agent AI coding cockpit** inside this physical boundary represents an unprecedented front-end engineering challenge.
 
-`NotchAgent` transforms the notch into an always-resident, ambient, high-density **AI Command Cockpit**. Unlike conventional chat applications or IDE sidebars that require destructive context switching and window tile adjustments, `NotchAgent` anchors directly to the hardware bezel:
+`Mochi` transforms the notch into an always-resident, ambient, high-density **AI Command Cockpit**. Unlike conventional chat applications or IDE sidebars that require destructive context switching and window tile adjustments, `Mochi` anchors directly to the hardware bezel:
 
 1. **Zero-Context-Switch Ergonomics**: Unfurls on hover (`180ms` debounce) or hotkey (`⌥Space`), draping down over the active desktop without displacing full-screen Xcode, VS Code, or terminal sessions.
 2. **Top-Anchor Invariant Kinematics**: By strictly pinning the top edge to the physical screen bezel (`y = screen.frame.maxY`) and interpolating downward frames through second-order damped harmonic oscillators ($\zeta \approx 0.78-0.84$), the container eliminates the infamous "bouncing off the bezel" glitch common to inferior notch utilities.
@@ -93,11 +93,11 @@ The modern Apple MacBook Liquid Retina XDR display features a physical camera ho
 
 ## 2. Comparative Benchmark Analysis: Top-Tier macOS Notch & Island Utilities
 
-To establish an industry-leading standard for macOS notch ergonomics, we performed an exhaustive reverse-engineering evaluation of five premier notch and Dynamic Island applications: **Boring Notch** (`TheBoredTeam/boring.notch`), **Alcove**, **NotchNook**, **DynamicLake**, and **Atoll**, evaluated alongside our baseline `NotchAgent` implementation.
+To establish an industry-leading standard for macOS notch ergonomics, we performed an exhaustive reverse-engineering evaluation of five premier notch and Dynamic Island applications: **Boring Notch** (`TheBoredTeam/boring.notch`), **Alcove**, **NotchNook**, **DynamicLake**, and **Atoll**, evaluated alongside our baseline `Mochi` implementation.
 
 ### 2.1 Comprehensive Comparative Matrix
 
-| Feature / Dimension | **Boring Notch** (Open Source) | **Alcove** (Commercial) | **NotchNook** (Commercial) | **DynamicLake** | **Atoll** (Open Source) | **NotchAgent (Target Spec)** |
+| Feature / Dimension | **Boring Notch** (Open Source) | **Alcove** (Commercial) | **NotchNook** (Commercial) | **DynamicLake** | **Atoll** (Open Source) | **Mochi (Target Spec)** |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Primary Domain** | Music, Battery, Calendar, Shelf | AirDrop, File Shelf, Media, Shortcuts | File Drop Tray ("Nook") + Media HUD | Liquid HUD, Now Playing, Status | Ultra-minimal Now Playing pill | **Multi-Agent AI Coding Cockpit & PTY** |
 | **Window Class & Level** | `NSPanel` (`mainMenu + 3`), `.nonactivatingPanel` | `NSPanel` (`statusWindow`), non-activating | `NSPanel` (`floating`), steals key on drag | `NSPanel` (`statusBar`), non-activating | `NSPanel` (`mainMenu + 1`), non-activating | **`NSPanel` (`mainMenu + 3`), Key-enabled, Non-main** |
@@ -120,19 +120,19 @@ To establish an industry-leading standard for macOS notch ergonomics, we perform
 - **Architecture**: Pure Swift and SwiftUI open-source implementation. It anchors to `NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })`.
 - **Strengths**: The golden reference for Bézier ear geometry in SwiftUI. Its `NotchShape` dynamically animates `AnimatablePair<CGFloat, CGFloat>` for top and bottom corner radii during expansion.
 - **Weaknesses**: Content is limited to playback controls and small calendars. When attempting to place interactive text fields inside, AppKit drops focus back to the background application because of `.nonactivatingPanel` misuse.
-- **Key Lesson for NotchAgent**: Adopt Boring Notch's elegant geometric ear calculations while enhancing `NSPanel` responder chain handling to allow full keyboard text composition without stealing global window activation.
+- **Key Lesson for Mochi**: Adopt Boring Notch's elegant geometric ear calculations while enhancing `NSPanel` responder chain handling to allow full keyboard text composition without stealing global window activation.
 
 #### 2. Alcove
 - **Architecture**: Proprietary commercial macOS utility known for its ultra-slick tactile feel and drag-and-drop AirDrop integration.
 - **Strengths**: Masterful hover trigger ergonomics. It utilizes a two-stage hover debounce where moving over the notch shows a faint outline glow at 60ms, followed by full expansion at 120ms.
 - **Weaknesses**: Struggles on non-notch displays (Studio Display, external 4K monitors), where it detaches as a floating rounded rectangle with inconsistent margins.
-- **Key Lesson for NotchAgent**: Implement a dedicated "Faux Notch" fallback mode for external displays that retains the concave ear styling anchored to the physical screen top edge.
+- **Key Lesson for Mochi**: Implement a dedicated "Faux Notch" fallback mode for external displays that retains the concave ear styling anchored to the physical screen top edge.
 
 #### 3. NotchNook
 - **Architecture**: Commercial utility featuring a dual-mode layout: "The Nook" (a full file and link shelf) and "The Island" (media and widgets).
 - **Strengths**: The drag-and-drop shelf paradigm. Dragging a file towards the top of the screen seamlessly expands the notch into a receiving tray.
 - **Weaknesses**: The "Bouncing Bezel" bug. NotchNook frequently updates window origin frames from the center during spring transitions, causing the top border to momentarily slide 1–3px below the physical bezel before snapping back.
-- **Key Lesson for NotchAgent**: Absolute top-edge coordinate clamping (`y = screen.frame.maxY`) and overriding `constrainFrameRect(_:to:)` to prevent AppKit from enforcing menu bar margins.
+- **Key Lesson for Mochi**: Absolute top-edge coordinate clamping (`y = screen.frame.maxY`) and overriding `constrainFrameRect(_:to:)` to prevent AppKit from enforcing menu bar margins.
 
 #### 4. DynamicLake & Atoll
 - **Architecture**: Minimalist floating HUDs inspired directly by iOS Dynamic Island.
@@ -149,7 +149,7 @@ Building an AI coding environment within the notch encounters four notorious des
 ┌────────────────────────────────────────────────────────────────────────┐
 │                        FOUR NOTCH PITFALLS & SOLUTIONS                 │
 ├───────────────────────────────┬────────────────────────────────────────┤
-│ Pitfall                       │ Architectural Solution in NotchAgent   │
+│ Pitfall                       │ Architectural Solution in Mochi   │
 ├───────────────────────────────┼────────────────────────────────────────┤
 │ 1. The Bouncing Bezel Glitch   │ Top-Anchor Invariance (Pin maxY)       │
 │ 2. Window Level Occlusion     │ NSWindow.Level.mainMenu + 3            │
@@ -185,7 +185,7 @@ Building an AI coding environment within the notch encounters four notorious des
   ```
 
 #### 3. Focus Stealing vs. Non-Activating Input Dilemma
-- **The Problem**: If `NotchAgent` acts as a regular application, clicking into the composer deactivates the user's active editor (e.g., Xcode or VS Code), causing IDE windows to dim and disrupting developer focus. If it is purely non-activating (`.nonactivatingPanel`), text inputs cannot receive keystrokes.
+- **The Problem**: If `Mochi` acts as a regular application, clicking into the composer deactivates the user's active editor (e.g., Xcode or VS Code), causing IDE windows to dim and disrupting developer focus. If it is purely non-activating (`.nonactivatingPanel`), text inputs cannot receive keystrokes.
 - **The Solution**:
   ```swift
   public override var canBecomeKey: Bool { return true }
@@ -220,7 +220,7 @@ Apple Silicon MacBooks (14-inch and 16-inch M1/M2/M3/M4 models) feature distinct
 ```
 
 #### Universal Hardware Detector Algorithm
-To guarantee identical visual fidelity across all hardware setups, `NotchAgent` computes the physical geometry dynamically:
+To guarantee identical visual fidelity across all hardware setups, `Mochi` computes the physical geometry dynamically:
 
 ```swift
 extension NSScreen {
@@ -377,7 +377,7 @@ Where:
 
 #### Calibrated Production Spring Presets
 
-| Identifier | Damping Ratio ($\zeta$) | Overshoot | Swift UI Equivalent | Web / Framer Motion | Primary Usage in NotchAgent |
+| Identifier | Damping Ratio ($\zeta$) | Overshoot | Swift UI Equivalent | Web / Framer Motion | Primary Usage in Mochi |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`SPRING_SNAPPY`** | $\zeta = 0.783$ | $+1.9\%$ | `.interactiveSpring(response: 0.32, dampingFraction: 0.84, blendDuration: 0.1)` | `{ stiffness: 320, damping: 28, mass: 1.0 }` | **Primary Notch Expansion/Collapse**, Tab switching |
 | **`SPRING_BOUNCY`** | $\zeta = 0.612$ | $+8.8\%$ | `.interpolatingSpring(stiffness: 600, damping: 30, mass: 1.0)` | `{ stiffness: 600, damping: 30, mass: 1.0 }` | **ToolCallPill accordion**, Mascot state jumps |
@@ -388,7 +388,7 @@ Where:
 
 ### 3.6 Hierarchical Folding & 7-Stop Non-Linear Scroll Fade
 
-To avoid visual claustrophobia in a $640\text{px}$ container, `NotchAgent` implements a **3-Tier Folding Ladder**:
+To avoid visual claustrophobia in a $640\text{px}$ container, `Mochi` implements a **3-Tier Folding Ladder**:
 
 1. **Level 1: Summary Pill ($24\text{px}$)**:
    - When a tool (e.g. `bash` or `read_file`) completes, it automatically collapses into a 24px pill containing status icon, duration, and command summary.
@@ -469,7 +469,7 @@ In ultra-compact front-ends, nesting bordered containers (e.g., a border inside 
 
 ### 4.2 Discrete Agent Execution Blocks in a 640px Container
 
-An agent turn emits diverse, heterogeneous data structures. Rather than dumping raw text into a chat stream, `NotchAgent` deconstructs the stream into discrete visual blocks:
+An agent turn emits diverse, heterogeneous data structures. Rather than dumping raw text into a chat stream, `Mochi` deconstructs the stream into discrete visual blocks:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -479,7 +479,7 @@ An agent turn emits diverse, heterogeneous data structures. Rather than dumping 
 ├────────────────────────────────────────────────────────────────────────┤
 │ ▸ ◉ bash  pnpm test:unit                          142ms  [Success ✓]   │ <- Tool Pill (Collapsed)
 ├────────────────────────────────────────────────────────────────────────┤
-│ ✎ Sources/NotchAgent/UI/NotchShape.swift          +4 -2   [✓应用] [✗放弃]│ <- Inline Micro-Diff
+│ ✎ Sources/Mochi/UI/NotchShape.swift          +4 -2   [✓应用] [✗放弃]│ <- Inline Micro-Diff
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -509,7 +509,7 @@ When tools like `Edit` or `ApplyPatch` stage code changes:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│ ✎ Sources/NotchAgent/UI/NotchView.swift           +4 -2   [✓应用] [✗放弃]│
+│ ✎ Sources/Mochi/UI/NotchView.swift           +4 -2   [✓应用] [✗放弃]│
 ├────────────────────────────────────────────────────────────────────────┤
 │ 133 │ 133 │      public let openWidth: CGFloat = 640                   │
 │ 134 │     │ -    public var openHeight: CGFloat {                      │
@@ -662,7 +662,7 @@ const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
 
 ### 6.1 Role of Ambient Mascot Cognition in Desktop Workflows
 
-Bloub is the **ambient cognitive soul** of `NotchAgent`. Rather than presenting cold, clinical loading spinners, Bloub translates complex distributed agent states into intuitive, organic biological cues visible in the user's peripheral vision.
+Bloub is the **ambient cognitive soul** of `Mochi`. Rather than presenting cold, clinical loading spinners, Bloub translates complex distributed agent states into intuitive, organic biological cues visible in the user's peripheral vision.
 
 ```
                   ┌───────────────────────────────┐
@@ -810,12 +810,12 @@ export function mapAgentEventToBloub(event: AgentEvent): BloubState {
 
 ## 7. Implementation Blueprint for Swift Native & Web Cockpits
 
-### 7.1 Swift Native Architecture (`Sources/NotchAgent/UI/`)
+### 7.1 Swift Native Architecture (`Sources/Mochi/UI/`)
 
 The native desktop shell uses AppKit and SwiftUI for zero-latency system integration:
 
 ```
-Sources/NotchAgent/
+Sources/Mochi/
 ├── UI/
 │   ├── NotchWindow.swift         # NSPanel (.mainMenu + 3, nonactivating, key-enabled)
 │   ├── NotchHostingView.swift    # Custom NSHostingView with transparent hit-test pass-through
@@ -910,14 +910,14 @@ To guarantee zero frame drops during intense agent compilation or full-screen ga
 
 ## 8. Conclusion & Phase 3 Implementation Roadmap
 
-This specification provides the foundational spatial and ergonomic blueprint for `NotchAgent`. By uniting:
+This specification provides the foundational spatial and ergonomic blueprint for `Mochi`. By uniting:
 - **Premier Notch Benchmarks** (Boring Notch, Alcove, NotchNook)
 - **Top-Anchor Invariant Kinematics** ($\zeta = 0.84$)
 - **High-Density Output Layouts** (Perspective 2 alignment)
 - **Rich Composer Ergonomics** (Perspective 3 alignment)
 - **Deterministic Mascot Choreography** (64-vertex Bloub)
 
-`NotchAgent` establishes a premier standard for resident developer tooling on macOS.
+`Mochi` establishes a premier standard for resident developer tooling on macOS.
 
 ### Immediate Action Items for Phase 3 Implementation
 1. **Swift Desktop Shell**: Verify `NotchShape.swift` animatable corner transitions and hook into the new gateway SSE port 4096.

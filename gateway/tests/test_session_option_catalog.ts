@@ -56,7 +56,9 @@ async function main() {
   console.log('Session option catalog');
 
   assert(normalizeProviderId('claude') === 'claude-code', 'alias claude');
-  assert(normalizeProviderId('gemini') === 'gemini-cli', 'alias gemini');
+  assert(normalizeProviderId('gemini') === 'antigravity', 'alias gemini');
+  assert(normalizeProviderId('gemini-cli') === 'antigravity', 'alias gemini-cli');
+  assert(normalizeProviderId('agy') === 'antigravity', 'alias agy');
 
   const codexBin = findBin('codex');
   if (codexBin) {
@@ -170,8 +172,8 @@ async function main() {
   }
 
   // Generic launch mapping (synthetic catalogs)
-  setRuntimeSessionOptionCatalog('gemini-cli', {
-    agentId: 'gemini-cli',
+  setRuntimeSessionOptionCatalog('antigravity', {
+    agentId: 'antigravity',
     supportsExecutionMode: true,
     supportsWorktree: true,
     modes: [
@@ -180,19 +182,23 @@ async function main() {
     ],
     approvalModes: [
       { id: 'default', label: 'Manual', isDefault: true },
-      { id: 'yolo', label: 'yolo', isDefault: false },
+      { id: 'accept-edits', label: 'Accept Edits', isDefault: false },
+      { id: 'auto', label: 'Auto', isDefault: false },
+      { id: 'yolo', label: 'Full Access', isDefault: false },
     ],
-    modeLaunchFlag: '--approval-mode',
+    modeLaunchFlag: '--mode',
     modelLaunchFlag: '--model',
     models: [],
   });
+  const agyPlan = resolveAgentSessionOptionLaunch('antigravity', { mode: 'plan', approvalMode: 'default' });
   assert(
-    resolveAgentSessionOptionLaunch('gemini-cli', { mode: 'plan', approvalMode: 'default' }).args.includes('plan'),
-    'gemini plan'
+    agyPlan.args.includes('--mode') && agyPlan.args.includes('plan'),
+    'antigravity plan'
   );
+  const agyYolo = resolveAgentSessionOptionLaunch('antigravity', { mode: 'default', approvalMode: 'yolo' });
   assert(
-    resolveAgentSessionOptionLaunch('gemini-cli', { mode: 'default', approvalMode: 'yolo' }).args.includes('yolo'),
-    'gemini yolo'
+    agyYolo.args.includes('--approval-mode') && agyYolo.args.includes('yolo'),
+    'antigravity yolo'
   );
 
   setRuntimeSessionOptionCatalog('cursor', {

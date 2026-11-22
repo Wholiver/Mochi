@@ -47,14 +47,29 @@ export class CodexAdapter extends BaseAgentAdapter {
   private appProcess: ChildProcess | null = null;
   private appRpcId = 1;
   private appPendingRpc = new Map<number, { resolve: (res: any) => void; reject: (err: any) => void }>();
-  private appPendingApprovals = new Map<string, (approved: boolean) => void>();
+  private appPendingApprovals = new Map<
+    string,
+    (
+      approved: boolean,
+      extra?: {
+        optionId?: string;
+        answers?: Record<string, string | string[]>;
+        feedback?: string;
+      }
+    ) => void
+  >();
+  private planBuffer = '';
   private appInitialized = false;
   private appThreadId: string | null = null;
   private appResolvedModel: string | null = null;
+  private appliedThreadPermKey: string | null = null;
   private appCurrentTurnId: string | null = null;
   private cancelledAppTurnIds = new Set<string>();
   private streamedItemIds = new Set<string>();
   private activeTurnSettled = false;
+  private appStartPromise: Promise<void> | null = null;
+  private appTurnWatchdog: ReturnType<typeof setTimeout> | null = null;
+  private readonly APP_TURN_IDLE_TIMEOUT_MS = 300_000;
 
   constructor(options: CodexAdapterOptions) {
     super(options);
@@ -150,7 +165,78 @@ export class CodexAdapter extends BaseAgentAdapter {
     });
   }
 
+  private clearAppTurnWatchdog(): void {
+    if (this.appTurnWatchdog) {
+      clearTimeout(this.appTurnWatchdog);
+      this.appTurnWatchdog = null;
+    }
+  }
+
+  private armAppTurnWatchdog(): void {
+    this.clearAppTurnWatchdog();
+    if (this.activeTurnSettled || !this.turnResolve) return;
+    this.appTurnWatchdog = setTimeout(() => {
+      this.appTurnWatchdog = null;
+      if (this.activeTurnSettled || !this.turnResolve) return;
+      // Do not time out while waiting for the user to respond to an approval/ask prompt.
+      if (this.appPendingApprovals.size > 0) {
+        this.armAppTurnWatchdog();
+        return;
+      }
+      this.activeTurnSettled = true;
+      this.appCurrentTurnId = null;
+      this.completeThinkingIfActive();
+      this.onEvent({ type: 'status', status: 'idle' });
+      this.onEvent({
+        type: 'error',
+        message: 'Codex app-server timed out with no response; resetting session connection.',
+      });
+      this.onEvent({ type: 'done' });
+      const r = this.turnResolve;
+      this.turnResolve = null;
+      this.recycleAppServer('turn_idle_timeout');
+      r?.();
+    }, this.APP_TURN_IDLE_TIMEOUT_MS);
+    this.appTurnWatchdog.unref?.();
+  }
+
+  private recycleAppServer(reason?: string): void {
+    this.clearAppTurnWatchdog();
+    const proc = this.appProcess;
+    this.appProcess = null;
+    this.appInitialized = false;
+    this.appThreadId = null;
+    this.appCurrentTurnId = null;
+    this.appliedThreadPermKey = null;
+    if (proc) {
+      console.warn(`[CodexAdapter] Recycling app-server (${reason || 'reset'})`);
+      this.killProcessGracefully(proc, 'SIGTERM');
+    }
+    for (const [id, pending] of this.appPendingRpc) {
+      pending.reject(new Error(`Codex app-server recycled (${reason || 'reset'})`));
+      this.appPendingRpc.delete(id);
+    }
+    this.appPendingApprovals.clear();
+  }
+
   private async ensureCodexAppServer(parsed: CodexParsedLaunchOptions): Promise<void> {
+    if (this.appStartPromise) {
+      try {
+        await this.appStartPromise;
+      } catch {
+        // Previous start failed; proceed with a fresh attempt.
+      }
+    }
+    const p = this.ensureCodexAppServerInternal(parsed).finally(() => {
+      if (this.appStartPromise === p) {
+        this.appStartPromise = null;
+      }
+    });
+    this.appStartPromise = p;
+    return p;
+  }
+
+  private async ensureCodexAppServerInternal(parsed: CodexParsedLaunchOptions): Promise<void> {
     if (!this.appProcess) {
       const proc = spawn(this.binaryPath, ['app-server', '--listen', 'stdio://'], {
         cwd: this.cwd,
@@ -176,10 +262,41 @@ export class CodexAdapter extends BaseAgentAdapter {
         });
       }
 
-      proc.on('exit', (code) => {
+      proc.on('error', (err) => {
         if (this.appProcess !== proc) return;
+        this.clearAppTurnWatchdog();
         this.appProcess = null;
         this.appInitialized = false;
+        this.appThreadId = null;
+        this.appCurrentTurnId = null;
+        this.appliedThreadPermKey = null;
+        this.appPendingApprovals.clear();
+        for (const [id, pending] of this.appPendingRpc) {
+          pending.reject(err);
+          this.appPendingRpc.delete(id);
+        }
+        if (this.turnResolve && !this.activeTurnSettled) {
+          this.activeTurnSettled = true;
+          this.completeThinkingIfActive();
+          this.onEvent({ type: 'status', status: 'idle' });
+          this.onEvent({ type: 'error', message: err?.message || 'Codex app-server error' });
+          this.onEvent({ type: 'done' });
+          const r = this.turnResolve;
+          this.turnResolve = null;
+          r();
+        }
+      });
+      proc.stdin?.on('error', () => {});
+
+      proc.on('exit', (code) => {
+        if (this.appProcess !== proc) return;
+        this.clearAppTurnWatchdog();
+        this.appProcess = null;
+        this.appInitialized = false;
+        this.appThreadId = null;
+        this.appCurrentTurnId = null;
+        this.appliedThreadPermKey = null;
+        this.appPendingApprovals.clear();
         for (const [id, pending] of this.appPendingRpc) {
           pending.reject(new Error(`Codex app-server exited (code=${code})`));
           this.appPendingRpc.delete(id);
@@ -199,15 +316,17 @@ export class CodexAdapter extends BaseAgentAdapter {
       });
     }
 
-    if (!this.appInitialized) {
+    try {
+      if (!this.appInitialized) {
       await this.sendAppServerRequest('initialize', {
-        clientInfo: { name: 'NotchAgent', version: '2.0.0' },
+        clientInfo: { name: 'Mochi', version: '2.0.0' },
         capabilities: { experimentalApi: true },
       });
       this.writeAppServerMessage({ jsonrpc: '2.0', method: 'initialized', params: {} });
       this.appInitialized = true;
     }
 
+    const permKey = `${parsed.approvalPolicy ?? ''}|${parsed.approvalsReviewer ?? ''}|${parsed.sandboxMode ?? ''}`;
     if (!this.appThreadId) {
       let threadRes: any = null;
       if (this.providerSessionId) {
@@ -241,6 +360,7 @@ export class CodexAdapter extends BaseAgentAdapter {
         throw new Error('Codex app-server did not return a thread id');
       }
       this.appThreadId = threadId;
+      this.appliedThreadPermKey = permKey;
       this.appResolvedModel = typeof threadRes?.model === 'string' ? threadRes.model : parsed.model || null;
       if (threadId !== this.providerSessionId) {
         this.rememberProviderSessionId(threadId);
@@ -250,6 +370,25 @@ export class CodexAdapter extends BaseAgentAdapter {
           providerSessionId: threadId,
         });
       }
+    } else if (this.appliedThreadPermKey !== permKey) {
+      try {
+        await this.sendAppServerRequest('thread/resume', {
+          threadId: this.appThreadId,
+          cwd: this.cwd,
+          ...(parsed.model ? { model: parsed.model } : {}),
+          ...(parsed.serviceTier ? { serviceTier: parsed.serviceTier } : {}),
+          ...(parsed.approvalPolicy ? { approvalPolicy: parsed.approvalPolicy } : {}),
+          ...(parsed.approvalsReviewer ? { approvalsReviewer: parsed.approvalsReviewer } : {}),
+          ...(parsed.sandboxMode ? { sandbox: parsed.sandboxMode } : {}),
+        });
+        this.appliedThreadPermKey = permKey;
+      } catch (err: any) {
+        console.warn(`[CodexAdapter] mid-session thread/resume for permission update failed: ${err?.message || err}`);
+      }
+    }
+    } catch (err: any) {
+      this.recycleAppServer(err?.message || 'ensure_app_server_failed');
+      throw err;
     }
   }
 
@@ -279,12 +418,18 @@ export class CodexAdapter extends BaseAgentAdapter {
 
     // Server-initiated JSON-RPC request (approvals / user input)
     if (msg.id !== undefined && typeof msg.method === 'string') {
+      if (!this.activeTurnSettled && this.turnResolve) {
+        this.armAppTurnWatchdog();
+      }
       this.handleAppServerRequest(msg.id, msg.method, msg.params || {});
       return;
     }
 
     // Notification
     if (typeof msg.method === 'string') {
+      if (!this.activeTurnSettled && this.turnResolve) {
+        this.armAppTurnWatchdog();
+      }
       this.handleAppServerNotification(msg.method, msg.params || {});
     }
   }
@@ -299,18 +444,31 @@ export class CodexAdapter extends BaseAgentAdapter {
       const reason = String(
         params.reason || (isCmd ? 'Codex 请求执行命令需要确认' : 'Codex 请求修改工作区外文件需要确认')
       );
-      this.appPendingApprovals.set(confId, (approved: boolean) => {
+      this.appPendingApprovals.set(confId, (approved, extra) => {
+        const decision = !approved
+          ? 'decline'
+          : extra?.optionId === 'allow_session'
+            ? 'acceptForSession'
+            : 'accept';
         this.writeAppServerMessage({
           jsonrpc: '2.0',
           id,
-          result: { decision: approved ? 'accept' : 'decline' },
+          result: { decision },
         });
       });
       this.onEvent({
         type: 'needs_confirm',
         confirmationId: confId,
+        kind: 'permission',
+        tool: isCmd ? 'bash' : 'edit',
+        path: typeof params.grantRoot === 'string' ? params.grantRoot : undefined,
         command,
         reason,
+        options: [
+          { id: 'allow_once', label: '允许', kind: 'allow_once' },
+          { id: 'allow_session', label: '本会话始终允许', kind: 'allow_always' },
+          { id: 'reject', label: '拒绝', kind: 'reject_once' },
+        ],
       });
       return;
     }
@@ -356,7 +514,44 @@ export class CodexAdapter extends BaseAgentAdapter {
     }
 
     if (method === 'item/tool/requestUserInput') {
-      this.writeAppServerMessage({ jsonrpc: '2.0', id, result: { answers: {} } });
+      const confId = `codex-ask-${String(id)}`;
+      const rawQuestions = Array.isArray(params.questions) ? params.questions : [];
+      const questions = rawQuestions.map((q: any, idx: number) => ({
+        id: String(q?.id || `q_${idx}`),
+        header: typeof q?.header === 'string' ? q.header : undefined,
+        question: String(q?.question || ''),
+        multiSelect: Boolean(q?.multiSelect),
+        options: Array.isArray(q?.options)
+          ? q.options.map((o: any) => ({
+              label: String(o?.label || ''),
+              description: typeof o?.description === 'string' ? o.description : undefined,
+            }))
+          : [],
+      }));
+
+      this.appPendingApprovals.set(confId, (approved, extra) => {
+        if (!approved || !extra?.answers) {
+          this.writeAppServerMessage({ jsonrpc: '2.0', id, result: { answers: {} } });
+          return;
+        }
+        const answers: Record<string, { answers: string[] }> = {};
+        for (const [qId, val] of Object.entries(extra.answers)) {
+          answers[qId] = {
+            answers: Array.isArray(val) ? val.map(String) : [String(val)],
+          };
+        }
+        this.writeAppServerMessage({ jsonrpc: '2.0', id, result: { answers } });
+      });
+
+      this.onEvent({
+        type: 'needs_confirm',
+        confirmationId: confId,
+        kind: 'ask',
+        tool: 'AskUserQuestion',
+        command: questions[0]?.question || 'Codex 需要你的输入',
+        reason: questions[0]?.header || '请选择或输入回答',
+        questions,
+      });
       return;
     }
 
@@ -371,8 +566,7 @@ export class CodexAdapter extends BaseAgentAdapter {
   private handleAppServerNotification(method: string, params: Record<string, any>): void {
     if (this.activeTurnSettled) return;
     switch (method) {
-      case 'item/agentMessage/delta':
-      case 'item/plan/delta': {
+      case 'item/agentMessage/delta': {
         const delta = typeof params.delta === 'string' ? params.delta : '';
         if (!delta) break;
         if (typeof params.itemId === 'string') {
@@ -381,6 +575,52 @@ export class CodexAdapter extends BaseAgentAdapter {
         this.hasEmittedText = true;
         this.completeThinkingIfActive();
         this.onEvent({ type: 'text_delta', content: delta });
+        break;
+      }
+
+      case 'item/plan/delta': {
+        const delta = typeof params.delta === 'string' ? params.delta : '';
+        if (!delta) break;
+        if (typeof params.itemId === 'string') {
+          this.streamedItemIds.add(params.itemId);
+        }
+        this.planBuffer += delta;
+        this.hasEmittedText = true;
+        this.completeThinkingIfActive();
+        this.onEvent({
+          type: 'plan_update',
+          title: '实施计划',
+          content: this.planBuffer,
+          isComplete: false,
+        });
+        this.onEvent({ type: 'text_delta', content: delta });
+        break;
+      }
+
+      case 'turn/plan/updated': {
+        const rawPlan = Array.isArray(params.plan) ? params.plan : [];
+        const steps = rawPlan.map((p: any, idx: number) => ({
+          id: `plan-${idx}`,
+          content: String(p?.step || ''),
+          status:
+            p?.status === 'inProgress' || p?.status === 'in_progress'
+              ? ('in_progress' as const)
+              : p?.status === 'completed'
+                ? ('completed' as const)
+                : ('pending' as const),
+        }));
+        if (steps.length > 0) {
+          this.onEvent({
+            type: 'todo_sync',
+            todos: steps,
+          });
+          this.onEvent({
+            type: 'plan_update',
+            title: '实施步骤',
+            explanation: typeof params.explanation === 'string' ? params.explanation : undefined,
+            steps,
+          });
+        }
         break;
       }
 
@@ -403,7 +643,12 @@ export class CodexAdapter extends BaseAgentAdapter {
       case 'item/started': {
         const item = params.item || {};
         const itemId = String(item.id || `item-${Date.now()}`);
-        if (item.type === 'commandExecution' || item.type === 'fileChange' || item.type === 'mcpToolCall') {
+        if (
+          item.type === 'commandExecution' ||
+          item.type === 'fileChange' ||
+          item.type === 'mcpToolCall' ||
+          item.type === 'collabAgentToolCall'
+        ) {
           this.completeThinkingIfActive();
           this.onEvent({ type: 'status', status: 'acting' });
           const tool =
@@ -411,7 +656,9 @@ export class CodexAdapter extends BaseAgentAdapter {
               ? 'bash'
               : item.type === 'fileChange'
                 ? 'edit'
-                : String(item.tool || item.server || 'mcp');
+                : item.type === 'collabAgentToolCall'
+                  ? 'subagent'
+                  : String(item.tool || item.server || 'mcp');
           const summary =
             item.type === 'commandExecution'
               ? String(item.command || '')
@@ -419,7 +666,9 @@ export class CodexAdapter extends BaseAgentAdapter {
                 ? Array.isArray(item.changes)
                   ? item.changes.map((c: any) => c?.path).filter(Boolean).join(', ')
                   : 'File changes'
-                : `${item.server || ''}/${item.tool || ''}`;
+                : item.type === 'collabAgentToolCall'
+                  ? String(item.prompt || item.tool || 'Subagent task')
+                  : `${item.server || ''}/${item.tool || ''}`;
           this.toolStartTimes.set(itemId, Date.now());
           this.onEvent({
             type: 'tool_call',
@@ -428,6 +677,7 @@ export class CodexAdapter extends BaseAgentAdapter {
             summary,
             status: 'running',
             duration: 0,
+            subagentName: item.type === 'collabAgentToolCall' ? String(item.tool || 'Subagent') : undefined,
           });
           this.onEvent({
             type: 'tool_start',
@@ -443,6 +693,15 @@ export class CodexAdapter extends BaseAgentAdapter {
         const item = params.item || {};
         const itemId = String(item.id || '');
         if ((item.type === 'agentMessage' || item.type === 'plan') && typeof item.text === 'string' && item.text) {
+          if (item.type === 'plan') {
+            this.planBuffer = item.text;
+            this.onEvent({
+              type: 'plan_update',
+              title: '实施计划',
+              content: item.text,
+              isComplete: true,
+            });
+          }
           if (!itemId || !this.streamedItemIds.has(itemId)) {
             this.hasEmittedText = true;
             this.completeThinkingIfActive();
@@ -450,7 +709,12 @@ export class CodexAdapter extends BaseAgentAdapter {
           }
           break;
         }
-        if (item.type === 'commandExecution' || item.type === 'fileChange' || item.type === 'mcpToolCall') {
+        if (
+          item.type === 'commandExecution' ||
+          item.type === 'fileChange' ||
+          item.type === 'mcpToolCall' ||
+          item.type === 'collabAgentToolCall'
+        ) {
           const start = this.toolStartTimes.get(itemId) || Date.now() - 300;
           const duration = Math.max(0.1, Math.round(((Date.now() - start) / 1000) * 10) / 10);
           const isFailed =
@@ -462,7 +726,9 @@ export class CodexAdapter extends BaseAgentAdapter {
               ? 'bash'
               : item.type === 'fileChange'
                 ? 'edit'
-                : String(item.tool || item.server || 'mcp');
+                : item.type === 'collabAgentToolCall'
+                  ? 'subagent'
+                  : String(item.tool || item.server || 'mcp');
           const summary =
             item.type === 'commandExecution'
               ? String(item.command || '')
@@ -470,13 +736,45 @@ export class CodexAdapter extends BaseAgentAdapter {
                 ? Array.isArray(item.changes)
                   ? item.changes.map((c: any) => c?.path).filter(Boolean).join(', ')
                   : 'File changes'
-                : `${item.server || ''}/${item.tool || ''}`;
+                : item.type === 'collabAgentToolCall'
+                  ? String(item.prompt || item.tool || 'Subagent task')
+                  : `${item.server || ''}/${item.tool || ''}`;
           const output =
             typeof item.aggregatedOutput === 'string'
               ? item.aggregatedOutput
               : item.error?.message
                 ? String(item.error.message)
                 : '';
+
+          // Emit diff_hunk for each changed file in fileChange items
+          if (item.type === 'fileChange' && Array.isArray(item.changes)) {
+            for (const change of item.changes) {
+              const filePath = typeof change?.path === 'string' ? change.path : '';
+              const patch = typeof change?.diff === 'string' ? change.diff : '';
+              if (!filePath || !patch) continue;
+              const patchLines = patch.split('\n');
+              const additions = patchLines.filter((l: string) => l.startsWith('+') && !l.startsWith('+++')).length;
+              const deletions = patchLines.filter((l: string) => l.startsWith('-') && !l.startsWith('---')).length;
+              const kindStr = String(change?.kind?.type || change?.kind || '').toLowerCase();
+              const status: 'added' | 'modified' | 'deleted' =
+                kindStr.includes('add') || kindStr.includes('create')
+                  ? 'added'
+                  : kindStr.includes('del')
+                    ? 'deleted'
+                    : 'modified';
+              this.onEvent({
+                type: 'diff_hunk',
+                hunk: {
+                  filePath,
+                  status,
+                  additions,
+                  deletions,
+                  patch,
+                },
+              });
+            }
+          }
+
           this.onEvent({
             type: 'tool_call',
             callId: itemId,
@@ -485,6 +783,7 @@ export class CodexAdapter extends BaseAgentAdapter {
             status: isFailed ? 'failed' : 'completed',
             duration,
             output,
+            subagentName: item.type === 'collabAgentToolCall' ? String(item.tool || 'Subagent') : undefined,
           });
           this.onEvent({
             type: 'tool_result',
@@ -506,6 +805,7 @@ export class CodexAdapter extends BaseAgentAdapter {
         if (this.appCurrentTurnId && completedTurnId && completedTurnId !== this.appCurrentTurnId) {
           break;
         }
+        this.clearAppTurnWatchdog();
         this.activeTurnSettled = true;
         this.appCurrentTurnId = null;
         this.completeThinkingIfActive();
@@ -688,7 +988,13 @@ export class CodexAdapter extends BaseAgentAdapter {
           : undefined;
 
       return new Promise<void>((resolve) => {
+        if (this.turnResolve) {
+          const prevResolve = this.turnResolve;
+          this.turnResolve = null;
+          prevResolve();
+        }
         this.turnResolve = resolve;
+        this.armAppTurnWatchdog();
         this.sendAppServerRequest(
           'turn/start',
           {
@@ -709,13 +1015,27 @@ export class CodexAdapter extends BaseAgentAdapter {
             if (typeof res?.turn?.id === 'string') {
               this.appCurrentTurnId = res.turn.id;
             }
+            this.armAppTurnWatchdog();
           })
           .catch((err) => {
             if (turnId !== this.activeTurnId || this.cancelledTurns.has(turnId) || this.activeTurnSettled) return;
+            this.clearAppTurnWatchdog();
             this.activeTurnSettled = true;
+            this.appCurrentTurnId = null;
+            this.appThreadId = null;
+            const errMsg = err?.message || 'Failed to start Codex turn';
+            if (
+              errMsg.includes('timed out') ||
+              errMsg.includes('not running') ||
+              errMsg.includes('exited') ||
+              errMsg.includes('EPIPE') ||
+              errMsg.includes('destroyed')
+            ) {
+              this.recycleAppServer(errMsg);
+            }
             this.completeThinkingIfActive();
             this.onEvent({ type: 'status', status: 'idle' });
-            this.onEvent({ type: 'error', message: err?.message || 'Failed to start Codex turn' });
+            this.onEvent({ type: 'error', message: errMsg });
             this.onEvent({ type: 'done' });
             const r = this.turnResolve;
             this.turnResolve = null;
@@ -734,10 +1054,18 @@ export class CodexAdapter extends BaseAgentAdapter {
     const isTurnStale = () => this.cancelledTurns.has(turnId) || turnId !== this.activeTurnId;
 
     return new Promise<void>((resolve) => {
+      if (this.turnResolve) {
+        const prevResolve = this.turnResolve;
+        this.turnResolve = null;
+        prevResolve();
+      }
       this.turnResolve = resolve;
+      let finished = false;
 
       const finish = (code: number | null) => {
-        if (isTurnStale()) return;
+        if (finished || isTurnStale()) return;
+        finished = true;
+        this.childProcess = null;
         if (this.useJson) {
           this.jsonExtractor.flush((emit) => this.handleJsonEmit(emit));
         } else {
@@ -854,15 +1182,30 @@ export class CodexAdapter extends BaseAgentAdapter {
         }
       });
 
-      this.childProcess.on('exit', (code) => finish(code));
+      this.childProcess.on('error', (err) => {
+        this.onEvent({ type: 'error', message: err?.message || 'Failed to spawn Codex process' });
+        finish(1);
+      });
+      this.childProcess.stdin?.on('error', () => {});
+
+      this.childProcess.on('close', (code) => finish(code));
     });
   }
 
-  public async handleConfirm(confirmationId: string, approved: boolean, modifiedCommand?: string): Promise<void> {
+  public async handleConfirm(
+    confirmationId: string,
+    approved: boolean,
+    modifiedCommand?: string,
+    extra?: {
+      optionId?: string;
+      answers?: Record<string, string | string[]>;
+      feedback?: string;
+    }
+  ): Promise<void> {
     const resolver = this.appPendingApprovals.get(confirmationId);
     if (resolver) {
       this.appPendingApprovals.delete(confirmationId);
-      resolver(approved);
+      resolver(approved, extra);
     }
     if (approved) {
       this.onEvent({ type: 'status', status: 'acting' });
@@ -872,6 +1215,27 @@ export class CodexAdapter extends BaseAgentAdapter {
     } else {
       // Turn continues after a declined tool request until turn/completed
       this.onEvent({ type: 'status', status: 'thinking' });
+    }
+  }
+
+  public override async rollbackTurn(options: {
+    checkpointId?: string;
+    numTurns?: number;
+  }): Promise<{ success: boolean; message?: string }> {
+    if (!this.isCodexProvider() || !this.appThreadId) {
+      return { success: true };
+    }
+    try {
+      await this.sendAppServerRequest('thread/rollback', {
+        threadId: this.appThreadId,
+        numTurns: Math.max(1, options.numTurns ?? 1),
+      });
+      return { success: true };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || 'Codex thread/rollback failed',
+      };
     }
   }
 
@@ -890,14 +1254,22 @@ export class CodexAdapter extends BaseAgentAdapter {
   }
 
   public async cancel(): Promise<void> {
+    this.clearAppTurnWatchdog();
+    this.appPendingApprovals.clear();
     if (this.appProcess && this.appThreadId && this.appCurrentTurnId) {
       this.cancelledAppTurnIds.add(this.appCurrentTurnId);
       const turnIdToInterrupt = this.appCurrentTurnId;
       this.appCurrentTurnId = null;
-      this.sendAppServerRequest('turn/interrupt', {
-        threadId: this.appThreadId,
-        turnId: turnIdToInterrupt,
-      }).catch(() => {});
+      this.sendAppServerRequest(
+        'turn/interrupt',
+        {
+          threadId: this.appThreadId,
+          turnId: turnIdToInterrupt,
+        },
+        2_500
+      ).catch(() => {
+        this.recycleAppServer('cancel_interrupt_failed');
+      });
     }
     if (this.activeTurnId > 0) {
       this.cancelledTurns.add(this.activeTurnId);
@@ -907,8 +1279,9 @@ export class CodexAdapter extends BaseAgentAdapter {
       this.ptyInstance = null;
     }
     if (this.childProcess) {
-      this.childProcess.kill('SIGINT');
+      const proc = this.childProcess;
       this.childProcess = null;
+      this.killProcessGracefully(proc, 'SIGINT');
     }
     this.activeTurnSettled = true;
     this.onEvent({ type: 'status', status: 'idle' });
@@ -919,22 +1292,31 @@ export class CodexAdapter extends BaseAgentAdapter {
   }
 
   public async stop(): Promise<void> {
+    this.clearAppTurnWatchdog();
+    this.appPendingApprovals.clear();
     if (this.appProcess) {
-      try {
-        this.appProcess.kill('SIGTERM');
-      } catch {}
+      const proc = this.appProcess;
       this.appProcess = null;
       this.appInitialized = false;
       this.appThreadId = null;
+      this.appCurrentTurnId = null;
+      this.appliedThreadPermKey = null;
+      this.killProcessGracefully(proc, 'SIGTERM');
+    }
+    for (const [id, pending] of this.appPendingRpc) {
+      pending.reject(new Error('Codex adapter stopped'));
+      this.appPendingRpc.delete(id);
     }
     if (this.ptyInstance && this.ptyInstance.isAlive) {
       this.ptyInstance.ptyProcess.kill('SIGTERM');
       this.ptyInstance = null;
     }
     if (this.childProcess) {
-      this.childProcess.kill('SIGTERM');
+      const proc = this.childProcess;
       this.childProcess = null;
+      this.killProcessGracefully(proc, 'SIGTERM');
     }
+    this.activeTurnSettled = true;
     const r = this.turnResolve;
     this.turnResolve = null;
     r?.();

@@ -3,7 +3,7 @@
 
 - **Author**: `@notch_ux_researcher` (Notch-UX-Researcher)
 - **Target Audience**: `@frontend_engineer`, `@coordinator`, `@auditor`, `@daemon_engineer`
-- **Scope**: Frontend-only spatial kinematics, micro-interaction ergonomics, design tokens, component density patterns, and the mascot reactive state machine for the macOS Notch Multi-Agent Cockpit (`NotchAgent`).
+- **Scope**: Frontend-only spatial kinematics, micro-interaction ergonomics, design tokens, component density patterns, and the mascot reactive state machine for the macOS Notch Multi-Agent Cockpit (`Mochi`).
 - **Date**: November 2026
 
 ---
@@ -12,7 +12,7 @@
 
 The macOS Notch is one of the most visible, high-frequency, yet spatially constrained pieces of real estate in modern computing. Positioned dead-center at the top of the Liquid Retina XDR display (spanning `x: center, y: 0`), it intersects the macOS Menu Bar and occupies the physical camera housing cutout (`width ≈ 180-214px, height = 32-38px`). 
 
-`NotchAgent` transforms this hardware cutout from a visual dead-zone into an intelligent, always-present, browser-resident and native desktop **Multi-Agent AI Cockpit**. Rather than a generic floating window or standard chatbot sidebar, `NotchAgent` anchors directly into the bezel geometry:
+`Mochi` transforms this hardware cutout from a visual dead-zone into an intelligent, always-present, browser-resident and native desktop **Multi-Agent AI Cockpit**. Rather than a generic floating window or standard chatbot sidebar, `Mochi` anchors directly into the bezel geometry:
 1. **Zero Context-Switch Ergonomics**: Unfurls seamlessly on hover (`180ms` debounce) or hotkey (`⌥Space`), expanding downward without disturbing the active full-screen application or primary editor.
 2. **Kinetic Organic Morphing**: Governed by second-order damped harmonic oscillator physics ($\zeta \approx 0.78 - 0.84$), maintaining tactile organic mass that feels continuous with macOS system hardware.
 3. **High-Density Micro-Interactions**: Incorporates Claude Design System (CDS) surface luminance layering, the Single-Stroke Border discipline (1-Border Rule), 7-stop non-linear scroll fade masks, and micro-diff inspection inside a compact `640px` envelope.
@@ -52,11 +52,11 @@ The macOS Notch is one of the most visible, high-frequency, yet spatially constr
 
 ## 2. Comparative Ergonomics: Top-Tier macOS Notch Systems
 
-To build a best-in-class multi-agent interface, we reverse-engineered and evaluated top-tier macOS Notch, Dynamic Island, and HUD applications alongside the existing `NotchAgent` Swift baseline.
+To build a best-in-class multi-agent interface, we reverse-engineered and evaluated top-tier macOS Notch, Dynamic Island, and HUD applications alongside the existing `Mochi` Swift baseline.
 
 ### 2.1 Comparative Analysis Matrix
 
-| Feature / Dimension | **Boring Notch** (Open Source) | **Alcove** | **NotchNook** | **DynamicLake / Atoll** | **Existing NotchAgent (Repo)** | **Target Notch Cockpit Spec** |
+| Feature / Dimension | **Boring Notch** (Open Source) | **Alcove** | **NotchNook** | **DynamicLake / Atoll** | **Existing Mochi (Repo)** | **Target Notch Cockpit Spec** |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Window Level & Focus** | `NSPanel` (`mainMenu + 3`), `.nonactivatingPanel` | `NSPanel` (`statusWindow`), non-activating | `NSPanel` (`floating`), steals key focus on drag | `NSPanel` (`statusBar`), non-activating HUD | `NSPanel` (`mainMenu + 3`), `canBecomeKey=true`, `canBecomeMain=false` | `NSPanel` (`mainMenu + 3`), key-enabled input, never steals main focus |
 | **Hardware Detection** | `NSScreen.safeAreaInsets.top` + auxiliary areas | Private CoreGraphics Display API + safeArea | Display bounds check + fallback pill | Safe area insets | `NSScreen.notchScreen` + `auxiliaryTopLeftArea` | Universal hardware detector (Notch / Non-notch / Multi-display) |
@@ -198,7 +198,7 @@ Where:
 
 #### Production Calibrated Spring Configuration
 
-| Preset Identifier | Swift `Animation` Equivalent | Web / Framer Motion Parameters | Damping Ratio ($\zeta$) | Overshoot | Usage Context in NotchAgent |
+| Preset Identifier | Swift `Animation` Equivalent | Web / Framer Motion Parameters | Damping Ratio ($\zeta$) | Overshoot | Usage Context in Mochi |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`SPRING_SNAPPY`** (CDS-Snappy) | `.interactiveSpring(response: 0.32, dampingFraction: 0.84, blendDuration: 0.1)` | `{ type: "spring", stiffness: 320, damping: 28, mass: 1.0 }` | $\zeta = 0.783$ | $+1.9\%$ | **Primary Shell Expansion/Collapse** (Closed $\leftrightarrow$ State 0/1), Tab Switching |
 | **`SPRING_BOUNCY`** (CDS-Bouncy) | `.interpolatingSpring(stiffness: 600, damping: 30, mass: 1.0)` | `{ type: "spring", stiffness: 600, damping: 30, mass: 1.0 }` | $\zeta = 0.612$ | $+8.8\%$ | **ToolCallPill expand/collapse**, Mascot state jumps, Composer `+` attach popout |
@@ -285,7 +285,7 @@ When an agent proposes file modifications (e.g., via `Edit` or `ApplyPatch`), de
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│ ✎ Sources/NotchAgent/UI/NotchView.swift           +4 -2   [✓应用] [✗放弃]│
+│ ✎ Sources/Mochi/UI/NotchView.swift           +4 -2   [✓应用] [✗放弃]│
 ├────────────────────────────────────────────────────────────────────────┤
 │ 133 │ 133 │      public let openWidth: CGFloat = 640                   │
 │ 134 │     │ -    public var openHeight: CGFloat {                      │
@@ -376,7 +376,7 @@ Keyboard efficiency is paramount for developer ergonomics. Users must be able to
 
 ## 5. Mascot (Bloub) Reactive State Machine
 
-Bloub is the ambient soul of `NotchAgent`. Far from a decorative GIF, Bloub is a real-time reactive SVG/Canvas creature rendered at 60fps, driven by an exact mathematical deformation engine and a deterministic finite state machine.
+Bloub is the ambient soul of `Mochi`. Far from a decorative GIF, Bloub is a real-time reactive SVG/Canvas creature rendered at 60fps, driven by an exact mathematical deformation engine and a deterministic finite state machine.
 
 ```
        [IDLE] (Neutral gaze, breathing, blinking)
@@ -482,7 +482,7 @@ Bloub's gaze creates an immediate feeling of physical awareness. The eyes look t
 
 This section provides direct, actionable blueprints for implementing the browser-resident and native Swift Notch cockpit.
 
-### 6.1 Component Hierarchy (`web/` & `Sources/NotchAgent/`)
+### 6.1 Component Hierarchy (`web/` & `Sources/Mochi/`)
 
 ```
 NotchCockpitRoot (ZStack / fixed absolute overlay)

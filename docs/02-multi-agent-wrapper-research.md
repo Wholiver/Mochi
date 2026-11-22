@@ -3,7 +3,7 @@
 
 - **Author**: `@backend_researcher` (MultiAgent-Backend-Researcher)
 - **Target Audience**: `@daemon_engineer`, `@frontend_engineer`, `@coordinator`, `@auditor`, `@verifier`
-- **Scope**: Multi-agent CLI discovery, PTY/Chat dual-mode multiplexing, Git worktree isolation, background daemon queuing, ACP (Agent Client Protocol) standard specification, web-to-CLI bridges, and multi-agent local telemetry aggregation for `NotchAgent`.
+- **Scope**: Multi-agent CLI discovery, PTY/Chat dual-mode multiplexing, Git worktree isolation, background daemon queuing, ACP (Agent Client Protocol) standard specification, web-to-CLI bridges, and multi-agent local telemetry aggregation for `Mochi`.
 - **Date**: November 2026
 - **Status**: Production Blueprint
 
@@ -11,13 +11,13 @@
 
 ## 1. Executive Summary & Architectural Scope
 
-The next generation of AI-assisted engineering tools is shifting away from proprietary, monolithic chat sidecars toward **decoupled, multi-agent orchestrators** that harness best-in-class local CLI agents (Claude Code, OpenAI Codex CLI, Google Gemini CLI, OpenCode, Cursor Agent, Aider). Rather than reinventing the wheel with an in-process `while (tool_calls)` reasoning loop, modern developer cockpits like `NotchAgent` operate as an ambient, non-intrusive **control plane** anchored to macOS hardware.
+The next generation of AI-assisted engineering tools is shifting away from proprietary, monolithic chat sidecars toward **decoupled, multi-agent orchestrators** that harness best-in-class local CLI agents (Claude Code, OpenAI Codex CLI, Google Gemini CLI, OpenCode, Cursor Agent, Aider). Rather than reinventing the wheel with an in-process `while (tool_calls)` reasoning loop, modern developer cockpits like `Mochi` operate as an ambient, non-intrusive **control plane** anchored to macOS hardware.
 
-This research establishes the complete backend architecture required to power `NotchAgent`'s dual-persona interface:
+This research establishes the complete backend architecture required to power `Mochi`'s dual-persona interface:
 1. **Desktop & Daemon Harnesses**: Reverse-engineering the orchestration patterns established by open-source pioneers (`stablyai/orca`, `ParadevAI/Paradev`, `BloopAI/vibe-kanban`, `Nimbalyst`, `getpaseo/paseo`, `generalaction/emdash`, `batrachianai/toad`, `Volt`, `Claude Code UI`, `CCB`), resolving the critical problems of CLI auto-detection, PTY/Chat bubble dual-mode toggling, Git worktree isolation, and background queuing.
 2. **ACP (Agent Client Protocol) Specification**: Providing the authoritative JSON-RPC 2.0 schema over bidirectional `stdio` streams for session lifecycle management (`initialize`, `session/new`, `session/prompt`, `session/cancel`), streaming updates (`session/update`), and human-in-the-loop permission interception (`session/request_permission`).
 3. **Web-to-Local CLI Bridges**: Establishing the duplex communication layer spanning `node-pty`, WebSocket multiplexing, real-time ANSI escape sanitization, headless JSON-stream parsing (`claude -p --output-format stream-json`), and long-running session hydration.
-4. **Local Telemetry Aggregation**: Reverse-engineering on-disk session logs across all major local agents (`~/.claude/projects/`, `~/.codex/sessions/`, `~/.gemini/tmp/`, `~/.local/share/opencode/`) and providing the mathematical algorithm and TypeScript implementation to feed `NotchAgent`'s 7x19 activity heatmap matrix, streaks, and engagement metrics.
+4. **Local Telemetry Aggregation**: Reverse-engineering on-disk session logs across all major local agents (`~/.claude/projects/`, `~/.codex/sessions/`, `~/.gemini/tmp/`, `~/.local/share/opencode/`) and providing the mathematical algorithm and TypeScript implementation to feed `Mochi`'s 7x19 activity heatmap matrix, streaks, and engagement metrics.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────────────┐
@@ -29,7 +29,7 @@ This research establishes the complete backend architecture required to power `N
                                             │ HTTP SSE (:4096/api/chat) & WebSocket (/ws/pty)
                                             ▼
 ┌─────────────────────────────────────────────────────────────────────────────────────────┐
-│                         NotchAgent Gateway Daemon (`gateway/`)                          │
+│                         Mochi Gateway Daemon (`gateway/`)                          │
 │                                                                                         │
 │  ┌───────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────┐  │
 │  │   CLI Auto-Discovery      │ │   PTY / Stream Multiplexer│ │  Telemetry Aggregator │  │
@@ -131,7 +131,7 @@ A central breakthrough in modern agent wrappers (`Nimbalyst`, `emdash`, `toad`, 
 - **Why Pure Terminal Fails**: Terminal emulators cannot display rich collapsible tool inspection pills, inline diff review cards with single-click Accept/Reject buttons, real-time safety confirmation modals, or the Bloub ambient mascot.
 
 #### Dual-Mode Architecture & Stream Multiplexing
-`NotchAgent` implements a **Single-Process Master/Slave PTY Multiplexer**:
+`Mochi` implements a **Single-Process Master/Slave PTY Multiplexer**:
 ```
                         ┌──────────────────────────────────────┐
                         │      Agent Subprocess (e.g. claude)  │
@@ -175,8 +175,8 @@ Orchestrators such as `BloopAI/vibe-kanban`, `ParadevAI/Paradev`, and `generalac
    │         └── agent-sess-02/
    │
    ├── [Local Daemon Managed Worktrees]
-   │    ├── ~/.cache/notch-agent/worktrees/agent-sess-01/  <-- Agent 1 (Claude Code)
-   │    └── ~/.cache/notch-agent/worktrees/agent-sess-02/  <-- Agent 2 (Codex CLI)
+   │    ├── ~/.cache/mochi/worktrees/agent-sess-01/  <-- Agent 1 (Claude Code)
+   │    └── ~/.cache/mochi/worktrees/agent-sess-02/  <-- Agent 2 (Codex CLI)
 ```
 
 #### Step-by-Step Isolation Algorithm
@@ -187,7 +187,7 @@ Orchestrators such as `BloopAI/vibe-kanban`, `ParadevAI/Paradev`, and `generalac
 2. **Worktree Provisioning**:
    ```bash
    git worktree add -b agent/<session-id> \
-     ~/.cache/notch-agent/worktrees/<session-id> \
+     ~/.cache/mochi/worktrees/<session-id> \
      HEAD
    ```
    *Benefit*: Instantaneous clone utilizing the local `.git` object store with zero network overhead.
@@ -204,7 +204,7 @@ Orchestrators such as `BloopAI/vibe-kanban`, `ParadevAI/Paradev`, and `generalac
      ```
 5. **Teardown & Garbage Collection**:
    ```bash
-   git worktree remove --force ~/.cache/notch-agent/worktrees/<session-id>
+   git worktree remove --force ~/.cache/mochi/worktrees/<session-id>
    git branch -D agent/<session-id>
    ```
 
@@ -212,7 +212,7 @@ Orchestrators such as `BloopAI/vibe-kanban`, `ParadevAI/Paradev`, and `generalac
 
 ### 2.4 Background Task Queuing & Daemon Lifecycle
 
-To ensure long-running compilations, tests, and refactors survive desktop UI restarts, the `NotchAgent` gateway runs as an independent daemon managed via a UNIX domain socket and HTTP/WebSocket listener on port `4096`.
+To ensure long-running compilations, tests, and refactors survive desktop UI restarts, the `Mochi` gateway runs as an independent daemon managed via a UNIX domain socket and HTTP/WebSocket listener on port `4096`.
 
 #### Process State Machine
 ```
@@ -286,7 +286,7 @@ Negotiates capabilities and establishes client identity.
   "params": {
     "protocolVersion": "2024-11-05",
     "clientInfo": {
-      "name": "NotchAgent",
+      "name": "Mochi",
       "version": "2.0.0"
     },
     "capabilities": {
@@ -712,7 +712,7 @@ export class StreamJsonTransformer {
 
 ## 5. Local Telemetry Aggregation & Activity Heatmap
 
-`NotchAgent`'s signature home interface features Bloub Mascot alongside a **7x19 (and 7x22) Activity Heatmap**. To replace pseudo-random mock numbers (`seededCount`) with true developer activity metrics, the daemon scans the on-disk session and event logs generated by all local coding agents.
+`Mochi`'s signature home interface features Bloub Mascot alongside a **7x19 (and 7x22) Activity Heatmap**. To replace pseudo-random mock numbers (`seededCount`) with true developer activity metrics, the daemon scans the on-disk session and event logs generated by all local coding agents.
 
 ### 5.1 Storage Locations & Log Schemas on macOS
 
@@ -775,7 +775,7 @@ export class StreamJsonTransformer {
 
 ### 5.2 Mathematical 7x19 Heatmap Alignment Algorithm
 
-The `NotchAgent` Swift UI (`ActivityStore.swift`) renders a grid consisting of:
+The `Mochi` Swift UI (`ActivityStore.swift`) renders a grid consisting of:
 - **Columns**: 19 or 22 weeks (`weeks = 22`).
 - **Rows**: 7 days per week (`rows = 7`).
 - **Grid Alignment**: Monday-first (`weekday + 5) % 7`).

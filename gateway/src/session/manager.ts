@@ -5,15 +5,23 @@ import {
   ExplicitSessionOptions,
   AgentProfile,
   SessionOptionsResponse,
+  RollbackRequestBody,
+  RollbackResponse,
 } from '../../../shared/protocol.js';
 import { AgentDiscoveryService } from '../discovery/agents.js';
 import { PtyMultiplexer } from '../multiplexer/pty.js';
 import { GitWorktreeManager } from './worktree.js';
 import { resolveAgentSessionTitle } from './sessionTitle.js';
+import {
+  CheckpointSnapshot,
+  captureWorkingTreeSnapshot,
+  restoreWorkingTreeSnapshot,
+} from './checkpoint.js';
 import { BaseAgentAdapter } from '../adapters/base.js';
 import { ClaudeAdapter } from '../adapters/claudeAdapter.js';
 import { CodexAdapter } from '../adapters/codexAdapter.js';
 import { AcpAdapter } from '../adapters/acpAdapter.js';
+import { PiAdapter } from '../adapters/piAdapter.js';
 import {
   normalizeProviderId,
   resolveAgentSessionOptionLaunch,
@@ -28,12 +36,14 @@ export interface ActiveSession {
   cwd: string;
   worktreePath?: string;
   branchName?: string;
+  originalRepoRoot?: string;
   adapter: BaseAgentAdapter;
   createdAt: number;
   status: 'running' | 'waiting_confirm' | 'idle' | 'cancelled';
   sessionOptions?: ExplicitSessionOptions;
   /** Provider CLI session/thread id used for Orca-style resume (if any). */
   providerSessionId?: string;
+  checkpoints?: CheckpointSnapshot[];
   currentTurn?: {
     thinking?: { content: string; duration: number };
     toolCalls?: Array<{
@@ -174,16 +184,20 @@ export class SessionManager {
       // If worktree isolation requested, provision an isolated branch
       let worktreeBranch: string | undefined;
       let isolatedPath: string | undefined;
+      let originalRepoRoot: string | undefined;
       const catalog = getAgentSessionOptionCatalog(providerId);
       const allowWorktree = catalog?.supportsWorktree !== false && worktreeIsolated;
 
       if (allowWorktree) {
         try {
           const wt = await this.worktreeManager.createWorktree(sessionId, workingCwd);
-          isolatedPath = wt.worktreePath;
-          worktreeBranch = wt.branchName;
-          workingCwd = isolatedPath;
-          console.log(`[SessionManager] Spawned isolated worktree at ${isolatedPath} on branch ${worktreeBranch}`);
+          if (wt.worktreePath && wt.worktreePath !== workingCwd) {
+            originalRepoRoot = workingCwd;
+            isolatedPath = wt.worktreePath;
+            worktreeBranch = wt.branchName;
+            workingCwd = isolatedPath;
+            console.log(`[SessionManager] Spawned isolated worktree at ${isolatedPath} on branch ${worktreeBranch}`);
+          }
         } catch (err: any) {
           console.warn('[SessionManager] Worktree creation skipped:', err.message);
         }
@@ -267,17 +281,18 @@ export class SessionManager {
       // Select adapter based on agent capabilities
       let adapter: BaseAgentAdapter;
 
-      if (matchedAgent?.capabilities.supportsAcp && actualProviderId === 'opencode') {
+      if (matchedAgent?.capabilities.supportsAcp && (actualProviderId === 'opencode' || actualProviderId === 'antigravity')) {
         adapter = new AcpAdapter(adapterOpts);
       } else if (actualProviderId === 'codex') {
         adapter = new CodexAdapter(adapterOpts);
       } else if (
         actualProviderId === 'claude-code' ||
         actualProviderId === 'claude' ||
-        actualProviderId === 'gemini-cli' ||
         actualProviderId === 'cursor'
       ) {
         adapter = new ClaudeAdapter(adapterOpts);
+      } else if (actualProviderId === 'pi') {
+        adapter = new PiAdapter(adapterOpts);
       } else {
         // Generic CLI runner for other agents (e.g. aider)
         adapter = new CodexAdapter(adapterOpts);
@@ -287,6 +302,9 @@ export class SessionManager {
         sessionId,
         providerId: profile?.id || actualProviderId,
         cwd: workingCwd,
+        worktreePath: isolatedPath,
+        branchName: worktreeBranch,
+        originalRepoRoot,
         adapter,
         createdAt: Date.now(),
         status: 'running',
@@ -303,6 +321,15 @@ export class SessionManager {
       this.sessions.set(sessionId, session);
       bindEventSink(session);
     } else {
+      // If a previous turn on this session is still running or awaiting confirmation,
+      // cancel it before rebinding the SSE sink so two turns never race on the same adapter.
+      if (session.status === 'running' || session.status === 'waiting_confirm') {
+        try {
+          await session.adapter.cancel();
+        } catch (err: any) {
+          console.warn(`[SessionManager] Failed to cancel prior turn on ${sessionId}:`, err?.message || err);
+        }
+      }
       // Follow-up turn on existing session: point adapter events at this request's SSE.
       bindEventSink(session);
       session.status = 'running';
@@ -312,10 +339,21 @@ export class SessionManager {
       }
       if (req.sessionOptions !== undefined || thinkingEffort !== undefined) {
         const resolved = this.resolveProfile(session.providerId);
+        const rawOpts = req.sessionOptions ?? session.sessionOptions;
+        const normalizedOpts: ExplicitSessionOptions | undefined = rawOpts
+          ? {
+              ...(rawOpts.model && rawOpts.model !== '__cli_default__' ? { model: rawOpts.model } : {}),
+              ...(rawOpts.mode ? { mode: rawOpts.mode } : {}),
+              ...(rawOpts.approvalMode && rawOpts.approvalMode !== '__cli_default__'
+                ? { approvalMode: rawOpts.approvalMode }
+                : {}),
+              ...(rawOpts.options && Object.keys(rawOpts.options).length > 0 ? { options: rawOpts.options } : {}),
+            }
+          : undefined;
         const explicit = coerceLegacyThinkingEffort(
           resolved.baseAgentId,
           thinkingEffort,
-          req.sessionOptions ?? session.sessionOptions
+          normalizedOpts
         );
         const launchPlan = resolveAgentSessionOptionLaunch(resolved.baseAgentId, explicit);
         const profileArgs = resolved.profile?.args || [];
@@ -349,18 +387,42 @@ export class SessionManager {
         `[SessionManager] follow-up with provider resume id=${priorProviderSession} agent=${session.providerId}`
       );
     }
-    await session.adapter.sendPrompt({
-      prompt: effectivePrompt,
-      images,
-      attachments: attachments?.map((a) => ({
-        type: a.type,
-        name: a.name,
-        path: a.path,
-        mimeType: a.mimeType,
-        data: a.data,
-        content: a.content,
-      })),
+    // Capture a non-invasive pre-turn Git working tree snapshot for safe rollback
+    const cpId = `cp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const snapshot = await captureWorkingTreeSnapshot(session.cwd, cpId);
+    if (!session.checkpoints) session.checkpoints = [];
+    if (snapshot) {
+      session.checkpoints.push(snapshot);
+      if (session.checkpoints.length > 20) {
+        session.checkpoints.shift();
+      }
+    }
+    onEvent({
+      type: 'checkpoint',
+      checkpointId: cpId,
+      turnIndex: session.checkpoints.length,
+      canRevertFiles: Boolean(snapshot),
+      providerId: session.providerId,
     });
+
+    try {
+      await session.adapter.sendPrompt({
+        prompt: effectivePrompt,
+        images,
+        attachments: attachments?.map((a) => ({
+          type: a.type,
+          name: a.name,
+          path: a.path,
+          mimeType: a.mimeType,
+          data: a.data,
+          content: a.content,
+        })),
+      });
+    } finally {
+      if (session.status === 'running' || session.status === 'waiting_confirm') {
+        session.status = 'idle';
+      }
+    }
     const nextProviderSession = session.adapter.getProviderSessionId();
     if (nextProviderSession) {
       session.providerSessionId = nextProviderSession;
@@ -435,7 +497,7 @@ export class SessionManager {
   }
 
   public async confirm(body: ConfirmRequestBody): Promise<boolean> {
-    const { confirmationId, approved, modifiedCommand } = body;
+    const { confirmationId, approved, modifiedCommand, optionId, answers, feedback } = body;
     const sessionId = this.confirmationToSession.get(confirmationId);
     if (!sessionId) {
       console.warn(`[SessionManager] Confirmation ${confirmationId} has no associated session`);
@@ -443,11 +505,78 @@ export class SessionManager {
     }
 
     const session = this.sessions.get(sessionId);
-    if (!session) return false;
+    if (!session) {
+      this.confirmationToSession.delete(confirmationId);
+      return false;
+    }
 
-    await session.adapter.handleConfirm(confirmationId, approved, modifiedCommand);
+    await session.adapter.handleConfirm(confirmationId, approved, modifiedCommand, {
+      optionId,
+      answers,
+      feedback,
+    });
     this.confirmationToSession.delete(confirmationId);
     return true;
+  }
+
+  public async rollback(body: RollbackRequestBody): Promise<RollbackResponse> {
+    const { sessionId, checkpointId, numTurns } = body;
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      return {
+        success: false,
+        sessionId,
+        message: '会话未在网关激活（可能已重启）',
+      };
+    }
+
+    const snapshots = session.checkpoints || [];
+    const targetIdx = checkpointId
+      ? snapshots.findIndex((s) => s.id === checkpointId)
+      : snapshots.length - 1;
+
+    if (targetIdx < 0 || !snapshots[targetIdx]) {
+      return {
+        success: false,
+        sessionId,
+        message: '当前工作区未处于 Git 仓库中或没有可用的安全快照',
+      };
+    }
+
+    const targetSnapshot = snapshots[targetIdx];
+    const turnsToDrop = Math.max(1, numTurns ?? snapshots.length - targetIdx);
+
+    // 1. Trigger native provider turn/file rollback (Codex thread/rollback or Claude rewind_files)
+    const adapterRes = await session.adapter.rollbackTurn({
+      checkpointId: targetSnapshot.id,
+      numTurns: turnsToDrop,
+    });
+    if (!adapterRes.success) {
+      return {
+        success: false,
+        sessionId,
+        message: adapterRes.message || 'Agent 协议回滚失败',
+      };
+    }
+
+    // 2. Safely restore only the working tree files modified since targetSnapshot
+    const restoreRes = await restoreWorkingTreeSnapshot(targetSnapshot);
+    if (!restoreRes.success) {
+      return {
+        success: false,
+        sessionId,
+        message: restoreRes.error || '工作区文件快照恢复失败',
+      };
+    }
+
+    // Trim snapshots after the restored checkpoint
+    session.checkpoints = snapshots.slice(0, targetIdx);
+
+    return {
+      success: true,
+      sessionId,
+      revertedFiles: restoreRes.revertedFiles,
+    };
   }
 
   public async cancel(sessionId?: string): Promise<boolean> {
@@ -455,6 +584,9 @@ export class SessionManager {
       const session = this.sessions.get(sessionId);
       if (session) {
         session.status = 'cancelled';
+        for (const [confId, sid] of this.confirmationToSession.entries()) {
+          if (sid === sessionId) this.confirmationToSession.delete(confId);
+        }
         await session.adapter.cancel();
         this.ptyMultiplexer.killSession(sessionId, 'SIGINT');
         return true;
@@ -463,6 +595,7 @@ export class SessionManager {
     }
 
     // Cancel all active sessions
+    this.confirmationToSession.clear();
     for (const [id, session] of this.sessions.entries()) {
       session.status = 'cancelled';
       await session.adapter.cancel();
@@ -474,10 +607,22 @@ export class SessionManager {
   public async teardownSession(sessionId: string): Promise<void> {
     const session = this.sessions.get(sessionId);
     if (session) {
-      await session.adapter.stop();
-      this.ptyMultiplexer.killSession(sessionId, 'SIGTERM');
-      if (session.worktreePath && session.worktreePath !== session.cwd) {
-        await this.worktreeManager.cleanupWorktree(sessionId, session.cwd);
+      try {
+        await session.adapter.stop();
+      } catch (err: any) {
+        console.warn(`[SessionManager] Error stopping adapter for ${sessionId}:`, err?.message || err);
+      }
+      try {
+        this.ptyMultiplexer.killSession(sessionId, 'SIGTERM');
+      } catch (err: any) {
+        console.warn(`[SessionManager] Error killing pty for ${sessionId}:`, err?.message || err);
+      }
+      if (session.worktreePath) {
+        try {
+          await this.worktreeManager.cleanupWorktree(sessionId, session.originalRepoRoot || session.cwd);
+        } catch (err: any) {
+          console.warn(`[SessionManager] Error cleaning worktree for ${sessionId}:`, err?.message || err);
+        }
       }
       this.sessions.delete(sessionId);
     }

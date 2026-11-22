@@ -157,9 +157,11 @@ export class PtyMultiplexer {
         // Send error frame and close
         const errFrame: PtyServerFrame = {
           type: 'output',
-          data: `\r\n\x1b[31m[NotchAgent] Failed to spawn terminal shell for ${sessionId}: ${err}\x1b[0m\r\n`,
+          data: `\r\n\x1b[31m[Mochi] Failed to spawn terminal shell for ${sessionId}: ${err}\x1b[0m\r\n`,
         };
-        ws.send(JSON.stringify(errFrame));
+        if (ws.readyState === WebSocket.OPEN) {
+          try { ws.send(JSON.stringify(errFrame)); } catch {}
+        }
         return;
       }
     }
@@ -172,7 +174,9 @@ export class PtyMultiplexer {
         type: 'replay',
         data: session.scrollbackBuffer.join(''),
       };
-      ws.send(JSON.stringify(replayFrame));
+      if (ws.readyState === WebSocket.OPEN) {
+        try { ws.send(JSON.stringify(replayFrame)); } catch {}
+      }
     }
 
     ws.on('message', (raw: string | Buffer) => {
@@ -219,7 +223,9 @@ export class PtyMultiplexer {
   public killSession(sessionId: string, signal: 'SIGINT' | 'SIGTERM' | 'SIGKILL' = 'SIGTERM') {
     const session = this.sessions.get(sessionId);
     if (session && session.isAlive) {
-      session.ptyProcess.kill(signal);
+      try {
+        session.ptyProcess.kill(signal);
+      } catch {}
       session.isAlive = false;
     }
     this.sessions.delete(sessionId);

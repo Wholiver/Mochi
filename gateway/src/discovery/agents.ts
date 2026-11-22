@@ -65,26 +65,30 @@ const CANDIDATE_AGENTS: AgentCandidateConfig[] = [
     },
   },
   {
-    id: 'gemini-cli',
-    name: 'Gemini CLI',
+    id: 'antigravity',
+    name: 'Antigravity',
     tag: 'Google',
-    binaryNames: ['gemini', 'agy'],
+    binaryNames: ['agy', 'antigravity'],
     versionFlag: '--version',
-    authProbePaths: ['.gemini/oauth_creds.json', '.gemini/settings.json'],
+    authProbePaths: [
+      '.gemini/antigravity-cli/antigravity-oauth-token',
+      '.gemini/antigravity-cli/settings.json',
+      '.gemini/oauth_creds.json',
+    ],
     capabilities: {
-      supportsAcp: false,
-      supportsStreamJson: true,
+      supportsAcp: true,
+      supportsStreamJson: false,
       supportsPty: true,
-      supportsMcpInjection: false,
+      supportsMcpInjection: true,
     },
   },
   {
     id: 'cursor',
     name: 'Cursor Agent',
     tag: 'Anysphere',
-    binaryNames: ['cursor-agent'],
+    binaryNames: ['cursor-agent', 'agent'],
     versionFlag: '--version',
-    authProbePaths: ['.cursor'],
+    authProbePaths: ['.cursor', '.cursor/cli-config.json', '.cursor/auth.json'],
     capabilities: {
       supportsAcp: false,
       supportsStreamJson: false,
@@ -93,17 +97,17 @@ const CANDIDATE_AGENTS: AgentCandidateConfig[] = [
     },
   },
   {
-    id: 'aider',
-    name: 'Aider',
-    tag: 'Paul Gauthier',
-    binaryNames: ['aider'],
+    id: 'pi',
+    name: 'Pi',
+    tag: 'Coding Agent',
+    binaryNames: ['pi'],
     versionFlag: '--version',
-    authProbePaths: ['.aider.conf.yml'],
+    authProbePaths: ['.pi/agent/auth.json', '.pi/agent/settings.json', '.pi/agent/models.json'],
     capabilities: {
-      supportsAcp: false,
-      supportsStreamJson: false,
+      supportsAcp: true,
+      supportsStreamJson: true,
       supportsPty: true,
-      supportsMcpInjection: false,
+      supportsMcpInjection: true,
     },
   },
 ];
@@ -134,7 +138,12 @@ export class AgentDiscoveryService {
       path.join(home, '.bun/bin'),
       path.join(home, '.cargo/bin'),
       path.join(home, '.opencode/bin'),
+      path.join(home, '.gemini/antigravity-cli/bin'),
+      path.join(home, '.antigravity/bin'),
+      path.join(home, '.antigravity-ide/antigravity-ide/bin'),
       '/Applications/OpenCode.app/Contents/MacOS',
+      '/Applications/Antigravity.app/Contents/Resources/app/bin',
+      '/Applications/Antigravity.app/Contents/Resources/bin',
       '/Applications/Cursor.app/Contents/Resources/app/bin',
     ];
 
@@ -180,6 +189,11 @@ export class AgentDiscoveryService {
 
   public getCachedAgents(): DiscoveredAgent[] | null {
     return this.cachedAgents;
+  }
+
+  public invalidateCache(): void {
+    this.cachedAgents = null;
+    this.lastScanTime = 0;
   }
 
   public findBinary(binaryName: string): string | null {

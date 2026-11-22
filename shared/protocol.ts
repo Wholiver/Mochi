@@ -1,10 +1,10 @@
 /**
- * NotchAgent - Shared IPC & Protocol Specification
+ * Mochi - Shared IPC & Protocol Specification
  * 
  * Defines the complete type-safe protocol contract shared between:
  * - `gateway/` (TypeScript ACP daemon & PTY multiplexer)
  * - `web/` (Browser-resident macOS Notch Cockpit frontend)
- * - `Sources/NotchAgent/AgentBridge/` (Native Swift AppKit/SwiftUI client)
+ * - `Sources/Mochi/AgentBridge/` (Native Swift AppKit/SwiftUI client)
  */
 
 // ============================================================================
@@ -57,7 +57,7 @@ export const JsonRpcStandardErrors = {
 // 2. ACP (Agent Client Protocol) Standard Specification
 // ============================================================================
 
-export const ACP_PROTOCOL_VERSION = '2024-11-05';
+export const ACP_PROTOCOL_VERSION = 1;
 
 export interface ClientCapabilities {
   streaming?: boolean;
@@ -283,6 +283,9 @@ export interface SseNarrateEvent {
 export interface SseTextDeltaEvent {
   type: 'text_delta';
   content: string;
+  parentCallId?: string;
+  subagentId?: string;
+  subagentName?: string;
 }
 
 export interface SseToolStartEvent {
@@ -290,6 +293,9 @@ export interface SseToolStartEvent {
   tool: string;
   callId: string;
   args: Record<string, any>;
+  parentCallId?: string;
+  subagentId?: string;
+  subagentName?: string;
 }
 
 export interface SseToolResultEvent {
@@ -297,6 +303,30 @@ export interface SseToolResultEvent {
   callId: string;
   result: string;
   isError: boolean;
+  parentCallId?: string;
+  subagentId?: string;
+  subagentName?: string;
+}
+
+export type ConfirmPromptKind = 'permission' | 'ask' | 'plan';
+
+export interface ConfirmPermissionOption {
+  id: string;
+  label: string;
+  kind?: string;
+}
+
+export interface AskQuestionChoice {
+  label: string;
+  description?: string;
+}
+
+export interface AskQuestionItem {
+  id: string;
+  header?: string;
+  question: string;
+  multiSelect?: boolean;
+  options: AskQuestionChoice[];
 }
 
 export interface SseNeedsConfirmEvent {
@@ -304,6 +334,16 @@ export interface SseNeedsConfirmEvent {
   confirmationId: string;
   command: string;
   reason: string;
+  kind?: ConfirmPromptKind;
+  tool?: string;
+  path?: string;
+  diff?: string;
+  riskLevel?: RiskLevel;
+  options?: ConfirmPermissionOption[];
+  questions?: AskQuestionItem[];
+  planContent?: string;
+  subagentId?: string;
+  subagentName?: string;
 }
 
 export interface SseTodoSyncEvent {
@@ -313,6 +353,7 @@ export interface SseTodoSyncEvent {
     content: string;
     status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
   }>;
+  subagentId?: string;
 }
 
 export interface SseProviderEvent {
@@ -341,11 +382,28 @@ export interface SsePlanStepEvent {
   status: 'pending' | 'running' | 'completed';
 }
 
+export interface SsePlanUpdateEvent {
+  type: 'plan_update';
+  title?: string;
+  explanation?: string;
+  content?: string;
+  isComplete?: boolean;
+  steps?: Array<{
+    id: string;
+    content: string;
+    status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
+  }>;
+  subagentId?: string;
+}
+
 export interface SseThinkingEvent {
   type: 'thinking';
   content: string;
   duration?: number;
   isComplete?: boolean;
+  parentCallId?: string;
+  subagentId?: string;
+  subagentName?: string;
 }
 
 export interface SseToolCallEvent {
@@ -356,6 +414,10 @@ export interface SseToolCallEvent {
   status: 'running' | 'completed' | 'failed';
   duration?: number;
   output?: string;
+  parentCallId?: string;
+  subagentId?: string;
+  subagentName?: string;
+  subagentModel?: string;
 }
 
 export interface SseSessionMetaEvent {
@@ -363,6 +425,19 @@ export interface SseSessionMetaEvent {
   providerId?: string;
   providerSessionId?: string;
   title?: string;
+}
+
+export interface SseModeChangedEvent {
+  type: 'mode_changed';
+  mode: string;
+}
+
+export interface SseCheckpointEvent {
+  type: 'checkpoint';
+  checkpointId: string;
+  turnIndex: number;
+  canRevertFiles: boolean;
+  providerId: string;
 }
 
 export type SseEvent =
@@ -375,12 +450,15 @@ export type SseEvent =
   | SseTodoSyncEvent
   | SseDiffHunkEvent
   | SsePlanStepEvent
+  | SsePlanUpdateEvent
   | SseProviderEvent
   | SseDoneEvent
   | SseErrorEvent
   | SseThinkingEvent
   | SseToolCallEvent
-  | SseSessionMetaEvent;
+  | SseSessionMetaEvent
+  | SseModeChangedEvent
+  | SseCheckpointEvent;
 
 // ============================================================================
 // 6. Gateway REST API Contracts
@@ -421,6 +499,163 @@ export interface AgentsListResponse {
   activeProviderId: string;
   agents: DiscoveredAgent[];
   profiles?: AgentProfile[];
+}
+
+// ============================================================================
+// 5b. User Center — account / plan / local API bindings
+// ============================================================================
+
+/** How the agent is authenticated / routed for model calls. */
+export type AgentBindingKind =
+  | 'subscription'
+  | 'api_key'
+  | 'local_api'
+  | 'unauthenticated'
+  | 'unknown';
+
+export interface AgentUsageLimit {
+  /** Display label, e.g. "5 小时窗口" / "周限额" */
+  label: string;
+  used?: number;
+  limit?: number;
+  remaining?: number;
+  /** Unit hint for UI: requests | tokens | percent | credits */
+  unit?: string;
+  resetsAt?: string;
+}
+
+export interface AgentLocalApiInfo {
+  baseUrl: string;
+  reachable: boolean;
+  statusCode?: number;
+  modelCount?: number;
+  providerLabel?: string;
+  /** Short human status: 在线 / 离线 / 需鉴权 / 服务异常 */
+  statusLabel: string;
+}
+
+export interface AgentAccountDetailRow {
+  label: string;
+  value: string;
+}
+
+export type AgentSettingKind = 'select' | 'toggle' | 'text';
+
+export interface AgentSettingChoice {
+  value: string;
+  label: string;
+}
+
+export interface AgentEditableSetting {
+  key: string;
+  label: string;
+  description?: string;
+  kind: AgentSettingKind;
+  value: string;
+  choices?: AgentSettingChoice[];
+  placeholder?: string;
+}
+
+export interface AgentCustomProvider {
+  id: string;
+  baseUrl?: string;
+  apiType?: string;
+  hasApiKey: boolean;
+  models: string[];
+}
+
+/** Auth method offered by a `/connect`-style provider entry. */
+export type AgentConnectAuthMethod = 'oauth' | 'api_key' | 'command' | 'other';
+
+/**
+ * One row in an OpenCode `/connect` or Pi `/login`·`/connect` style catalog.
+ * Status mirrors pi-connect: connected (auth.json) | env | new.
+ */
+export interface AgentConnectProvider {
+  id: string;
+  name: string;
+  methods: AgentConnectAuthMethod[];
+  status: 'connected' | 'env' | 'new';
+  /** Saved credential kind when status is connected. */
+  authType?: 'oauth' | 'api' | 'api_key' | 'environment';
+  /** Preferred method label to pass to CLI (e.g. OpenCode `--method`). */
+  preferredMethod?: string;
+  /** True for the catch-all Other / custom OpenAI-compatible path. */
+  isCustom?: boolean;
+}
+
+export interface AgentEditableConfig {
+  model?: string;
+  effort?: string;
+  baseUrl?: string;
+  hasApiKey?: boolean;
+  modelChoices?: string[];
+  effortChoices?: string[];
+  canEditModel: boolean;
+  canEditEffort: boolean;
+  canEditBaseUrl: boolean;
+  canEditApiKey: boolean;
+  /** False for API-key-only agents (e.g. Aider) that have no interactive login/logout flow. */
+  canLogin?: boolean;
+  /** True for multi-provider aggregators (OpenCode, Pi) that support managing multiple named API providers. */
+  supportsMultiProvider?: boolean;
+  customProviders?: AgentCustomProvider[];
+  /**
+   * OpenCode `/connect` / Pi `/login` style provider catalog for the User Center UI.
+   * When present, the client should render this instead of a crude OAuth-vs-custom-API toggle.
+   */
+  connectProviders?: AgentConnectProvider[];
+  /** Short hint shown above the catalog (e.g. "对齐 OpenCode /connect"). */
+  connectHint?: string;
+  settings?: AgentEditableSetting[];
+}
+
+export interface AgentAccountBinding {
+  agentId: string;
+  agentName: string;
+  kind: AgentBindingKind;
+  /** True when CLI binary is installed / available. */
+  isAvailable: boolean;
+  /** True when some form of auth or local endpoint is configured. */
+  isBound: boolean;
+  planName?: string;
+  planType?: string;
+  emailMasked?: string;
+  accountIdMasked?: string;
+  subscriptionActiveUntil?: string;
+  localApi?: AgentLocalApiInfo;
+  limits?: AgentUsageLimit[];
+  details?: AgentAccountDetailRow[];
+  /** Editable fields surfaced in User Center. */
+  editable?: AgentEditableConfig;
+  lastCheckedAt: string;
+}
+
+export interface AccountConfigUpdateRequest {
+  agentId: string;
+  model?: string;
+  effort?: string;
+  baseUrl?: string;
+  apiKey?: string;
+  clearApiKey?: boolean;
+  settings?: Record<string, string | boolean | null>;
+  /** Also switch Mochi active provider to this agent. */
+  setActive?: boolean;
+}
+
+export interface AccountConfigUpdateResponse {
+  ok: boolean;
+  message?: string;
+  activeProviderId?: string;
+  editable?: AgentEditableConfig;
+  binding?: AgentAccountBinding;
+}
+
+export interface AccountCenterResponse {
+  activeProviderId: string;
+  gatewayConnected: true;
+  bindings: AgentAccountBinding[];
+  refreshedAt: string;
 }
 
 // ============================================================================
@@ -610,6 +845,9 @@ export interface ConfirmRequestBody {
   confirmationId: string;
   approved: boolean;
   modifiedCommand?: string;
+  optionId?: string;
+  answers?: Record<string, string | string[]>;
+  feedback?: string;
 }
 
 export interface ConfirmResponse {
@@ -625,6 +863,19 @@ export interface CancelRequestBody {
 export interface CancelResponse {
   success: boolean;
   sessionId?: string;
+}
+
+export interface RollbackRequestBody {
+  sessionId: string;
+  checkpointId?: string;
+  numTurns?: number;
+}
+
+export interface RollbackResponse {
+  success: boolean;
+  sessionId: string;
+  revertedFiles?: string[];
+  message?: string;
 }
 
 // ============================================================================

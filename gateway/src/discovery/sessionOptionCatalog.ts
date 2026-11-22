@@ -14,9 +14,11 @@ export function isCliDefaultModelId(modelId: string | undefined): boolean {
 /** Legacy UI / config ids → canonical discovery ids. */
 export const PROVIDER_ID_ALIASES: Record<string, string> = {
   claude: 'claude-code',
-  gemini: 'gemini-cli',
+  gemini: 'antigravity',
+  'gemini-cli': 'antigravity',
+  agy: 'antigravity',
+  antigravity: 'antigravity',
   'claude-code': 'claude-code',
-  'gemini-cli': 'gemini-cli',
   codex: 'codex',
   cursor: 'cursor',
   opencode: 'opencode',
@@ -163,10 +165,11 @@ export function resolveAgentSessionOptionLaunch(
     if (applied.approvalMode) {
       args.push('--approval-mode', applied.approvalMode);
     }
-  } else if (catalog.agentId === 'gemini-cli') {
-    if (applied.mode === 'plan') {
-      args.push('--approval-mode', 'plan');
-    } else if (applied.approvalMode) {
+  } else if (catalog.agentId === 'antigravity') {
+    if (applied.mode) {
+      args.push('--mode', applied.mode);
+    }
+    if (applied.approvalMode) {
       args.push('--approval-mode', applied.approvalMode);
     }
   } else if (catalog.agentId === 'cursor') {
@@ -182,6 +185,10 @@ export function resolveAgentSessionOptionLaunch(
     }
     if (applied.approvalMode === 'yes-always') {
       args.push('--yes-always');
+    }
+  } else if (catalog.agentId === 'pi') {
+    if (applied.approvalMode === 'autoApprove') {
+      args.push('--approve');
     }
   } else if (applied.mode && catalog.modeLaunchFlag) {
     args.push(catalog.modeLaunchFlag, applied.mode);
@@ -293,7 +300,7 @@ export function buildMidSessionCommands(
   explicit: ExplicitSessionOptions
 ): string[] {
   const catalog = getAgentSessionOptionCatalog(agentId);
-  if (!catalog) return [];
+  if (!catalog || !explicit) return [];
   const commands: string[] = [];
 
   if (explicit.model && !isCliDefaultModelId(explicit.model) && catalog.modelMidSessionCommand) {

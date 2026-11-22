@@ -8,7 +8,7 @@ export class GitWorktreeManager {
   private baseDir: string;
 
   constructor() {
-    this.baseDir = path.join(os.homedir(), '.cache', 'notch-agent', 'worktrees');
+    this.baseDir = path.join(os.homedir(), '.cache', 'mochi', 'worktrees');
     try {
       fs.mkdirSync(this.baseDir, { recursive: true });
     } catch {}
@@ -44,7 +44,7 @@ export class GitWorktreeManager {
     }
 
     return new Promise((resolve, reject) => {
-      exec(`git worktree add -b "${branchName}" "${worktreePath}" HEAD`, { cwd: repoRoot }, (err) => {
+      exec(`git worktree add -B "${branchName}" "${worktreePath}" HEAD`, { cwd: repoRoot }, (err) => {
         if (err) {
           console.warn(`[GitWorktreeManager] Failed to create worktree, falling back to cwd: ${err.message}`);
           resolve({

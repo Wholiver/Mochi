@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync, spawn } from 'child_process';
+import { normalizeProviderId } from '../discovery/sessionOptionCatalog.js';
 
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 const TITLE_GEN_TIMEOUT_MS = 25000;
@@ -19,6 +20,7 @@ function runCliWithIgnoredStdin(
       cwd: os.tmpdir(),
       env: { ...process.env, NO_COLOR: '1' },
     });
+    child.stderr?.resume();
 
     let stdout = '';
     let settled = false;
@@ -138,7 +140,7 @@ export function resolveAgentSessionTitle(
   const trimmedId = providerSessionId.trim();
   if (!trimmedId) return null;
 
-  switch (providerId) {
+  switch (normalizeProviderId(providerId)) {
     case 'codex':
       return resolveCodexTitle(trimmedId);
     case 'opencode':
@@ -181,13 +183,13 @@ function isSameAsPrompt(nativeTitle: string, userPrompt: string): boolean {
 }
 
 function buildTitleGenArgs(providerId: string, instruction: string): string[] | null {
-  switch (providerId) {
+  switch (normalizeProviderId(providerId)) {
     case 'codex':
       return ['exec', '--skip-git-repo-check', '--ephemeral', '-c', 'model_reasoning_effort="low"', instruction];
     case 'claude-code':
       return ['-p', '--no-session-persistence', instruction];
     default:
-      // Providers without an ephemeral/no-persistence flag (e.g. opencode, gemini-cli)
+      // Providers without an ephemeral/no-persistence flag (e.g. opencode, antigravity)
       // would pollute the user's session history DB on every title generation call.
       return null;
   }

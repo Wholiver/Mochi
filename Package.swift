@@ -2,29 +2,29 @@
 import PackageDescription
 
 let package = Package(
-    name: "NotchAgent",
+    name: "Mochi",
     platforms: [
         .macOS(.v14)
     ],
     products: [
         .executable(
-            name: "NotchAgent",
-            targets: ["NotchAgent"]
+            name: "Mochi",
+            targets: ["Mochi"]
         )
     ],
     dependencies: [],
     targets: [
         .executableTarget(
-            name: "NotchAgent",
-            path: "Sources/NotchAgent",
+            name: "Mochi",
+            path: "Sources/Mochi",
             resources: [
                 .process("Resources")
             ]
         ),
         .testTarget(
-            name: "NotchAgentTests",
-            dependencies: ["NotchAgent"],
-            path: "Tests/NotchAgentTests"
+            name: "MochiTests",
+            dependencies: ["Mochi"],
+            path: "Tests/MochiTests"
         )
     ]
 )

@@ -8,6 +8,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import {
   HealthResponse,
   AgentsListResponse,
+  AccountCenterResponse,
   ChatRequestBody,
   ConfirmRequestBody,
   ConfirmResponse,
@@ -19,6 +20,16 @@ import {
   SseEvent,
 } from '../../shared/protocol.js';
 import { AgentDiscoveryService } from './discovery/agents.js';
+import { collectAccountBindings } from './discovery/accountBinding.js';
+import {
+  AccountAuthAction,
+  cleanupAccountBackgroundTasks,
+  getInstallStatus,
+  invalidateConnectCatalogCache,
+  performAccountAction,
+  testProviderConnection,
+  updateAccountConfig,
+} from './discovery/accountConfig.js';
 import { LocalTelemetryAggregator } from './telemetry/aggregator.js';
 import { PtyMultiplexer } from './multiplexer/pty.js';
 import { GitWorktreeManager } from './session/worktree.js';
@@ -50,7 +61,7 @@ const telemetryAggregator = new LocalTelemetryAggregator();
 const ptyMultiplexer = new PtyMultiplexer();
 const worktreeManager = new GitWorktreeManager();
 const sessionManager = new SessionManager(discoveryService, ptyMultiplexer, worktreeManager);
-const SETTINGS_FILE = path.join(os.homedir(), '.cache', 'notch-agent', 'settings.json');
+const SETTINGS_FILE = path.join(os.homedir(), '.cache', 'mochi', 'settings.json');
 
 // 1. Health (instant liveness check — never block on CLI discovery)
 app.get('/health', (_req: Request, res: Response) => {
@@ -70,7 +81,10 @@ app.get('/health', (_req: Request, res: Response) => {
 function loadSettingsFile(): Record<string, unknown> {
   try {
     if (fs.existsSync(SETTINGS_FILE)) {
-      return JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+      const parsed = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
     }
   } catch {}
   return {};
@@ -140,6 +154,152 @@ app.get('/api/agents', async (req: Request, res: Response) => {
     profiles: sessionManager.getAgentProfiles(),
   };
   res.json(payload);
+});
+
+// 2a. User Center — plan / limits / local API bindings for Claude & Codex
+app.get('/api/account', async (req: Request, res: Response) => {
+  try {
+    const force = req.query.force === 'true';
+    if (force) {
+      invalidateConnectCatalogCache();
+    }
+    hydrateProfilesFromSettings();
+    const agents = await discoveryService.discoverAgents(force);
+    const settings = loadSettingsFile();
+    const configuredId =
+      typeof settings.activeProviderId === 'string'
+        ? normalizeProviderId(settings.activeProviderId)
+        : '';
+    const firstAvailable = agents.find((a) => a.isAvailable);
+    const activeProviderId =
+      (configuredId && agents.some((a) => a.id === configuredId) ? configuredId : '') ||
+      (firstAvailable ? firstAvailable.id : 'claude-code');
+
+    const bindings = await collectAccountBindings(agents);
+    const payload: AccountCenterResponse = {
+      activeProviderId,
+      gatewayConnected: true,
+      bindings,
+      refreshedAt: new Date().toISOString(),
+    };
+    res.json(payload);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to collect account bindings' });
+  }
+});
+
+// 2a2. Update Claude / Codex local config from User Center
+app.post('/api/account/config', async (req: Request, res: Response) => {
+  try {
+    const agentId = normalizeProviderId(String(req.body?.agentId || ''));
+    if (!agentId) {
+      return res.status(400).json({ ok: false, message: 'Missing agentId' });
+    }
+
+    const rawSettings =
+      req.body?.settings && typeof req.body.settings === 'object' && !Array.isArray(req.body.settings)
+        ? (req.body.settings as Record<string, string | boolean | null>)
+        : undefined;
+
+    const result = updateAccountConfig({
+      agentId,
+      model: typeof req.body?.model === 'string' ? req.body.model : undefined,
+      effort: typeof req.body?.effort === 'string' ? req.body.effort : undefined,
+      baseUrl: typeof req.body?.baseUrl === 'string' ? req.body.baseUrl : undefined,
+      apiKey: typeof req.body?.apiKey === 'string' ? req.body.apiKey : undefined,
+      clearApiKey: req.body?.clearApiKey === true,
+      settings: rawSettings,
+    });
+
+    if (result.ok) {
+      discoveryService.invalidateCache();
+    }
+
+    let activeProviderId: string | undefined;
+    if (req.body?.setActive === true && result.ok) {
+      const existing = loadSettingsFile();
+      const merged = { ...existing, activeProviderId: agentId };
+      const dir = path.dirname(SETTINGS_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(SETTINGS_FILE, JSON.stringify(merged, null, 2), 'utf8');
+      activeProviderId = agentId;
+    }
+
+    // Return immediately after local writes. Full agent discovery + Codex live
+    // account probes can take 15–20s and would trip the client's save timeout;
+    // the app refreshes /api/account asynchronously after this response.
+    res.json({
+      ok: result.ok,
+      message: result.message,
+      activeProviderId,
+      editable: result.editable,
+    });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, message: err?.message || 'Failed to update account config' });
+  }
+});
+
+// 2a3. Account OAuth & install actions: login / switch_account / logout / install
+app.post('/api/account/action', async (req: Request, res: Response) => {
+  try {
+    const agentId = normalizeProviderId(String(req.body?.agentId || ''));
+    const action = String(req.body?.action || '') as AccountAuthAction;
+    if (!agentId || !['login', 'logout', 'switch_account', 'install', 'cancel_install'].includes(action)) {
+      return res.status(400).json({ ok: false, message: 'Invalid agentId or action' });
+    }
+
+    const agents = await discoveryService.discoverAgents(false);
+    const matched = agents.find((a) => normalizeProviderId(a.id) === agentId);
+    const provider =
+      typeof req.body?.provider === 'string' ? req.body.provider.trim() : undefined;
+    const method = typeof req.body?.method === 'string' ? req.body.method.trim() : undefined;
+    const result = await performAccountAction(agentId, action, matched?.binaryPath, {
+      provider,
+      method,
+    });
+    if (result.ok) {
+      discoveryService.invalidateCache();
+    }
+
+    const refreshedAgents = await discoveryService.discoverAgents(action === 'install');
+    const targetAgents = refreshedAgents.filter((a) => normalizeProviderId(a.id) === agentId);
+    const bindings = await collectAccountBindings(targetAgents.length ? targetAgents : refreshedAgents);
+    const binding = bindings.find((b) => b.agentId === agentId);
+
+    res.json({
+      ok: result.ok,
+      message: result.message,
+      binding,
+    });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, message: err?.message || 'Failed to run account action' });
+  }
+});
+
+// 2a4. Poll background CLI install progress
+app.get('/api/account/install-status', (req: Request, res: Response) => {
+  const agentId = normalizeProviderId(String(req.query.agentId || ''));
+  if (!agentId) {
+    return res.status(400).json({ error: 'agentId required' });
+  }
+  res.json(getInstallStatus(agentId));
+});
+
+// 2a5. Test custom provider endpoint & credentials
+app.post('/api/account/test-provider', async (req: Request, res: Response) => {
+  try {
+    const result = await testProviderConnection({
+      agentId: typeof req.body?.agentId === 'string' ? req.body.agentId : undefined,
+      providerId: typeof req.body?.providerId === 'string' ? req.body.providerId : undefined,
+      baseUrl: typeof req.body?.baseUrl === 'string' ? req.body.baseUrl : undefined,
+      apiKey: typeof req.body?.apiKey === 'string' ? req.body.apiKey : undefined,
+      apiType: typeof req.body?.apiType === 'string' ? req.body.apiType : undefined,
+      model: typeof req.body?.model === 'string' ? req.body.model : undefined,
+    });
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, message: err?.message || '测试连接失败' });
+  }
 });
 
 // 2b. Providers list & doctor test for UI settings
@@ -226,9 +386,25 @@ app.post('/api/chat', async (req: Request, res: Response) => {
   res.flushHeaders?.();
 
   let isClientConnected = true;
+  let turnEnded = false;
   res.on('close', () => {
     isClientConnected = false;
+    if (!turnEnded) {
+      console.warn(`[Gateway] SSE client disconnected mid-turn for ${sessionId}, cancelling active turn`);
+      sessionManager.cancel(sessionId).catch(() => {});
+    }
   });
+
+  // Periodic SSE comment heartbeat prevents idle URLSession/proxy timeouts during long tool runs.
+  const keepaliveTimer = setInterval(() => {
+    if (!isClientConnected || turnEnded) return;
+    try {
+      res.write(': keepalive\n\n');
+    } catch {
+      isClientConnected = false;
+    }
+  }, 15_000);
+  keepaliveTimer.unref?.();
 
   const sendSse = (event: SseEvent) => {
     if (!isClientConnected) return;
@@ -248,6 +424,8 @@ app.post('/api/chat', async (req: Request, res: Response) => {
     });
     sendSse({ type: 'done' });
   } finally {
+    turnEnded = true;
+    clearInterval(keepaliveTimer);
     // Close SSE so the client finishes the turn and can send the next prompt.
     try {
       if (isClientConnected) res.end();
@@ -280,6 +458,21 @@ app.post('/api/cancel', async (req: Request, res: Response) => {
     success,
     sessionId: body?.sessionId,
   };
+  res.json(response);
+});
+
+// 6a. Safe Checkpoint Rollback
+app.post('/api/rollback', async (req: Request, res: Response) => {
+  const body = req.body as { sessionId?: string; checkpointId?: string; numTurns?: number };
+  if (!body?.sessionId) {
+    res.status(400).json({ success: false, sessionId: '', message: 'Missing sessionId' });
+    return;
+  }
+  const response = await sessionManager.rollback({
+    sessionId: body.sessionId,
+    checkpointId: body.checkpointId,
+    numTurns: body.numTurns,
+  });
   res.json(response);
 });
 
@@ -403,20 +596,28 @@ server.on('upgrade', (request, socket, head) => {
   const match = url.match(/^\/ws\/pty\/([^/?#]+)/);
 
   if (match) {
-    const sessionId = decodeURIComponent(match[1]);
-    wss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
-      ptyMultiplexer.attachWebSocket(sessionId, ws);
-    });
+    try {
+      const sessionId = decodeURIComponent(match[1]);
+      wss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
+        ptyMultiplexer.attachWebSocket(sessionId, ws);
+      });
+    } catch {
+      socket.destroy();
+    }
   } else {
     socket.destroy();
   }
 });
 
 // Graceful Teardown
+let isShuttingDown = false;
 const shutdown = async () => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
   console.log('\n🛑 [Gateway] Gracefully shutting down daemon...');
   await sessionManager.teardownAll();
   ptyMultiplexer.killAllSessions('SIGTERM');
+  cleanupAccountBackgroundTasks();
   server.close(() => {
     console.log('✅ [Gateway] Server stopped.');
     process.exit(0);
@@ -429,7 +630,13 @@ const shutdown = async () => {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
+// Disable default 5m Node request timeout for long SSE agent turns and extend keep-alive
+// beyond client idle intervals to avoid half-closed socket races.
+server.requestTimeout = 0;
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
+
 server.listen(PORT, HOST, () => {
-  console.log(`🚀 [NotchAgent Gateway] Listening on http://${HOST}:${PORT}`);
-  console.log(`🔌 [NotchAgent Gateway] WebSocket PTY on ws://${HOST}:${PORT}/ws/pty/:sessionId`);
+  console.log(`🚀 [Mochi Gateway] Listening on http://${HOST}:${PORT}`);
+  console.log(`🔌 [Mochi Gateway] WebSocket PTY on ws://${HOST}:${PORT}/ws/pty/:sessionId`);
 });

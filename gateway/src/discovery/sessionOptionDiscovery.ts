@@ -113,7 +113,7 @@ function emptyCatalog(agentId: string): AgentSessionOptionCatalog {
       break;
     case 'opencode':
     case 'cursor':
-    case 'gemini-cli':
+    case 'antigravity':
     case 'aider':
       modelLaunchFlag = '--model';
       break;
@@ -303,6 +303,8 @@ async function probeCodexCollaborationModes(binaryPath: string): Promise<AgentMo
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 
+    proc.stdin?.on('error', () => {});
+
     const timer = setTimeout(() => finish([]), 8_000);
     proc.on('error', () => finish([]));
     proc.on('exit', () => finish([]));
@@ -375,7 +377,7 @@ async function probeCodexCollaborationModes(binaryPath: string): Promise<AgentMo
         method: 'initialize',
         params: {
           protocolVersion: 1,
-          clientInfo: { name: 'NotchAgent', version: '2.0.0' },
+          clientInfo: { name: 'Mochi', version: '2.0.0' },
           capabilities: { experimentalApi: true },
         },
       }) + '\n'
@@ -630,12 +632,12 @@ function loadClaudeGatewayModelsCache(): string[] {
 }
 
 async function fetchOpenAICompatibleModels(baseUrl: string): Promise<string[]> {
+  let timer: NodeJS.Timeout | undefined;
   try {
     const url = new URL('/v1/models', baseUrl.replace(/\/$/, '') + '/');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
+    timer = setTimeout(() => controller.abort(), 2500);
     const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
     if (!res.ok) return [];
     const json = (await res.json()) as any;
     const data = Array.isArray(json?.data) ? json.data : Array.isArray(json?.models) ? json.models : [];
@@ -644,6 +646,8 @@ async function fetchOpenAICompatibleModels(baseUrl: string): Promise<string[]> {
       .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0);
   } catch {
     return [];
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -758,10 +762,15 @@ async function discoverClaude(binaryPath: string): Promise<DiscoveredSessionOpti
 // OpenCode
 // ---------------------------------------------------------------------------
 
-async function probeOpenCodeAcpModes(binaryPath: string): Promise<AgentModeOption[]> {
+interface AcpProbedSessionInfo {
+  modes: AgentModeOption[];
+  models: CatalogModel[];
+}
+
+async function probeAcpSessionInfo(binaryPath: string): Promise<AcpProbedSessionInfo> {
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (modes: AgentModeOption[]) => {
+    const finish = (info: AcpProbedSessionInfo) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -774,7 +783,7 @@ async function probeOpenCodeAcpModes(binaryPath: string): Promise<AgentModeOptio
       } catch {
         // ignore
       }
-      resolve(modes);
+      resolve(info);
     };
 
     const proc = spawn(binaryPath, ['acp'], {
@@ -783,9 +792,11 @@ async function probeOpenCodeAcpModes(binaryPath: string): Promise<AgentModeOptio
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 
-    const timer = setTimeout(() => finish([]), 12_000);
-    proc.on('error', () => finish([]));
-    proc.on('exit', () => finish([]));
+    proc.stdin?.on('error', () => {});
+
+    const timer = setTimeout(() => finish({ modes: [], models: [] }), 12_000);
+    proc.on('error', () => finish({ modes: [], models: [] }));
+    proc.on('exit', () => finish({ modes: [], models: [] }));
 
     let buf = '';
     proc.stdout?.on('data', (chunk: Buffer) => {
@@ -810,12 +821,14 @@ async function probeOpenCodeAcpModes(binaryPath: string): Promise<AgentModeOptio
             const configOptions = Array.isArray(msg.result.configOptions)
               ? msg.result.configOptions
               : [];
+
+            let modes: AgentModeOption[] = [];
             const modeConfig = configOptions.find(
               (o: any) => o?.id === 'mode' || o?.category === 'mode'
             );
             if (modeConfig && Array.isArray(modeConfig.options)) {
               const current = modeConfig.currentValue;
-              const modes: AgentModeOption[] = modeConfig.options
+              modes = modeConfig.options
                 .filter((o: any) => typeof o?.value === 'string' && o.value.length > 0)
                 .map((o: any) => ({
                   id: o.value,
@@ -823,13 +836,10 @@ async function probeOpenCodeAcpModes(binaryPath: string): Promise<AgentModeOptio
                   description: typeof o.description === 'string' ? o.description : undefined,
                   isDefault: o.value === current,
                 }));
-              finish(modes);
-              return;
-            }
-            const acpModes = msg.result.modes;
-            if (acpModes && Array.isArray(acpModes.availableModes)) {
+            } else if (msg.result.modes && Array.isArray(msg.result.modes.availableModes)) {
+              const acpModes = msg.result.modes;
               const current = acpModes.currentModeId;
-              const modes: AgentModeOption[] = acpModes.availableModes
+              modes = acpModes.availableModes
                 .filter((m: any) => typeof m?.id === 'string' && m.id.length > 0)
                 .map((m: any) => ({
                   id: m.id,
@@ -837,10 +847,39 @@ async function probeOpenCodeAcpModes(binaryPath: string): Promise<AgentModeOptio
                   description: typeof m.description === 'string' ? m.description : undefined,
                   isDefault: m.id === current,
                 }));
-              finish(modes);
-              return;
             }
-            finish([]);
+
+            let models: CatalogModel[] = [];
+            const modelConfig = configOptions.find(
+              (o: any) => o?.id === 'model' || o?.category === 'model'
+            );
+            if (modelConfig && Array.isArray(modelConfig.options)) {
+              const current = modelConfig.currentValue;
+              models = modelConfig.options
+                .filter((o: any) => typeof o?.value === 'string' && o.value.length > 0)
+                .map((o: any, idx: number) => ({
+                  id: o.value,
+                  label: typeof o.name === 'string' && o.name ? o.name : o.value,
+                  description: typeof o.description === 'string' ? o.description : undefined,
+                  isDefault: current ? o.value === current : idx === 0,
+                  options: [],
+                }));
+            } else if (msg.result.models && Array.isArray(msg.result.models.availableModels)) {
+              const acpModels = msg.result.models;
+              const current = acpModels.currentModelId;
+              models = acpModels.availableModels
+                .filter((m: any) => typeof m?.modelId === 'string' && m.modelId.length > 0)
+                .map((m: any, idx: number) => ({
+                  id: m.modelId,
+                  label: typeof m.name === 'string' && m.name ? m.name : m.modelId,
+                  description: typeof m.description === 'string' ? m.description : undefined,
+                  isDefault: current ? m.modelId === current : idx === 0,
+                  options: [],
+                }));
+            }
+
+            finish({ modes, models });
+            return;
           }
         } catch {
           // ignore non-json lines
@@ -855,7 +894,7 @@ async function probeOpenCodeAcpModes(binaryPath: string): Promise<AgentModeOptio
         method: 'initialize',
         params: {
           protocolVersion: 1,
-          clientInfo: { name: 'NotchAgent', version: '2.0.0' },
+          clientInfo: { name: 'Mochi', version: '2.0.0' },
           capabilities: {},
         },
       }) + '\n'
@@ -865,11 +904,12 @@ async function probeOpenCodeAcpModes(binaryPath: string): Promise<AgentModeOptio
 
 async function discoverOpenCode(binaryPath: string): Promise<DiscoveredSessionOptions> {
   const agentId = 'opencode';
-  const [result, help, probedModes] = await Promise.all([
+  const [result, help, acpInfo] = await Promise.all([
     runCmd(binaryPath, ['models'], 25_000),
     runCmd(binaryPath, ['run', '--help'], 8_000),
-    probeOpenCodeAcpModes(binaryPath),
+    probeAcpSessionInfo(binaryPath),
   ]);
+  const probedModes = acpInfo.modes;
   const lines = `${result.stdout}\n${result.stderr}`
     .split('\n')
     .map((l) => l.trim())
@@ -942,8 +982,154 @@ async function discoverOpenCode(binaryPath: string): Promise<DiscoveredSessionOp
 }
 
 // ---------------------------------------------------------------------------
+// Pi Coding Agent
+// ---------------------------------------------------------------------------
+
+function parsePiModelsOutput(text: string): Array<{ id: string; supportsThinking: boolean }> {
+  const clean = text.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
+  const lines = clean.split('\n');
+  let headerIdx = -1;
+  let thinkingCol = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (/^provider\s+model\b/i.test(trimmed)) {
+      headerIdx = i;
+      const cols = trimmed.split(/\s+/);
+      thinkingCol = cols.findIndex((c) => c.toLowerCase() === 'thinking');
+      break;
+    }
+  }
+
+  const results: Array<{ id: string; supportsThinking: boolean }> = [];
+  const seen = new Set<string>();
+  const start = headerIdx >= 0 ? headerIdx + 1 : 0;
+
+  for (let i = start; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('Warning:') || trimmed.startsWith('File:') || trimmed.startsWith('-')) continue;
+    const cols = trimmed.split(/\s+/);
+    if (cols.length < 2) continue;
+    const provider = cols[0];
+    const model = cols[1];
+    if (!provider || !model || provider.toLowerCase() === 'provider') continue;
+    const id = model.includes('/') ? model : `${provider}/${model}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const thinkingRaw = thinkingCol >= 0 ? (cols[thinkingCol] || '').toLowerCase() : '';
+    const supportsThinking = thinkingCol < 0 || thinkingRaw === 'yes' || thinkingRaw === 'true';
+    results.push({ id, supportsThinking });
+  }
+  return results;
+}
+
+async function discoverPi(binaryPath: string): Promise<DiscoveredSessionOptions> {
+  const agentId = 'pi';
+  const [modelsRes, helpRes] = await Promise.all([
+    runCmd(binaryPath, ['--list-models'], 15_000),
+    runCmd(binaryPath, ['--help'], 8_000),
+  ]);
+
+  const parsedModels = parsePiModelsOutput(`${modelsRes.stdout}\n${modelsRes.stderr}`);
+  const helpText = `${helpRes.stdout}\n${helpRes.stderr}`;
+
+  const hasApprove = /--approve\b/i.test(helpText);
+  const approvalModes: AgentModeOption[] = hasApprove
+    ? [
+        {
+          id: '__cli_default__',
+          label: 'Default',
+          description: '按 Pi 默认权限配置运行',
+          isDefault: true,
+        },
+        {
+          id: 'autoApprove',
+          label: 'Trust Project (--approve)',
+          description: '自动信任项目本地文件与扩展（--approve）',
+          isDefault: false,
+        },
+      ]
+    : [];
+
+  const hasThinking = /--thinking\b/i.test(helpText);
+  const effortOption = hasThinking
+    ? makeEffortOption(
+        ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+        { flag: '--thinking' },
+        undefined
+      )
+    : null;
+
+  const models: CatalogModel[] = [];
+  const seenModelIds = new Set<string>();
+
+  // Include custom provider models from ~/.pi/agent/models.json first so user-configured models are prominent.
+  try {
+    const modelsJsonPath = path.join(os.homedir(), '.pi', 'agent', 'models.json');
+    if (fs.existsSync(modelsJsonPath)) {
+      const parsed = JSON.parse(fs.readFileSync(modelsJsonPath, 'utf8')) as {
+        providers?: Record<string, { models?: Array<{ id?: string; reasoning?: boolean } | string> }>;
+      };
+      if (parsed?.providers && typeof parsed.providers === 'object') {
+        for (const [pid, prov] of Object.entries(parsed.providers)) {
+          const arr = Array.isArray(prov?.models) ? prov.models : [];
+          for (const m of arr) {
+            const rawId = typeof m === 'string' ? m : typeof m?.id === 'string' ? m.id : '';
+            if (!rawId) continue;
+            const fullId = rawId.includes('/') ? rawId : `${pid}/${rawId}`;
+            if (seenModelIds.has(fullId)) continue;
+            seenModelIds.add(fullId);
+            models.push({
+              id: fullId,
+              label: fullId,
+              isDefault: models.length === 0,
+              options: effortOption ? [effortOption] : [],
+            });
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore malformed models.json
+  }
+
+  for (const item of parsedModels) {
+    if (seenModelIds.has(item.id)) continue;
+    seenModelIds.add(item.id);
+    models.push({
+      id: item.id,
+      label: item.id,
+      isDefault: models.length === 0,
+      options: effortOption && item.supportsThinking ? [effortOption] : [],
+    });
+  }
+
+  return {
+    source: models.length > 0 ? 'live' : 'empty',
+    catalog: {
+      agentId,
+      supportsExecutionMode: false,
+      supportsWorktree: true,
+      modes: [],
+      approvalModes,
+      modelLaunchFlag: '--model',
+      models,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Cursor Agent
 // ---------------------------------------------------------------------------
+
+const CURSOR_FALLBACK_MODELS: string[] = [
+  'auto',
+  'claude-4-sonnet',
+  'claude-4-opus',
+  'gpt-5',
+  'gemini-2.5-pro',
+];
 
 function parseCursorModelsOutput(text: string): CatalogModel[] {
   const clean = text.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
@@ -951,21 +1137,70 @@ function parseCursorModelsOutput(text: string): CatalogModel[] {
   for (const line of clean.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed) continue;
+    if (/^(error|usage|tip|available models)\b[:\s]/i.test(trimmed)) continue;
     // Formats: "model-id - Display Name" OR plain id
     let id = '';
     let label = '';
+    let isDefault = false;
     if (trimmed.includes(' - ')) {
       const [left, ...rest] = trimmed.split(' - ');
       id = left.trim();
-      label = rest.join(' - ').trim() || id;
+      const rawLabel = rest.join(' - ').trim();
+      isDefault = /\((?:default|current)\)/i.test(rawLabel);
+      label = rawLabel.replace(/\s*\((?:default|current)\)\s*/gi, '').trim() || id;
     } else if (/^[a-zA-Z0-9][a-zA-Z0-9._:[\]=-]*$/.test(trimmed)) {
       id = trimmed;
       label = trimmed;
     }
     if (!id) continue;
     if (models.some((m) => m.id === id)) continue;
-    models.push({ id, label, isDefault: models.length === 0, options: [] });
+    models.push({ id, label, isDefault: isDefault || models.length === 0, options: [] });
   }
+  return models;
+}
+
+function readCursorCliConfigModels(homeDir: string = os.homedir()): CatalogModel[] {
+  const configPath = path.join(homeDir, '.cursor', 'cli-config.json');
+  const config = readJsonFile<any>(configPath);
+  if (!config || typeof config !== 'object') return [];
+
+  const models: CatalogModel[] = [];
+  const addModel = (rawId: unknown, rawLabel?: unknown, isDefault = false) => {
+    const id = typeof rawId === 'string' ? rawId.trim() : '';
+    if (!id || id === 'default') return;
+    if (models.some((m) => m.id === id)) return;
+    const label =
+      typeof rawLabel === 'string' && rawLabel.trim() ? rawLabel.trim() : id;
+    models.push({ id, label, isDefault, options: [] });
+  };
+
+  const primaryId =
+    (typeof config.model?.modelId === 'string' && config.model.modelId) ||
+    (typeof config.model?.displayModelId === 'string' && config.model.displayModelId) ||
+    (typeof config.selectedModel?.modelId === 'string' && config.selectedModel.modelId) ||
+    '';
+  const primaryLabel =
+    (typeof config.model?.displayNameShort === 'string' && config.model.displayNameShort) ||
+    (typeof config.model?.displayName === 'string' && config.model.displayName) ||
+    primaryId;
+  if (primaryId) {
+    addModel(primaryId, primaryLabel, true);
+  }
+
+  if (Array.isArray(config.modelSelectionHistory)) {
+    for (const item of config.modelSelectionHistory) {
+      addModel(item, undefined, models.length === 0);
+    }
+  }
+
+  if (config.exploreSubagentModel?.modelId) {
+    addModel(
+      config.exploreSubagentModel.modelId,
+      config.exploreSubagentModel.displayNameShort || config.exploreSubagentModel.displayName,
+      models.length === 0
+    );
+  }
+
   return models;
 }
 
@@ -1025,29 +1260,54 @@ function parseCursorModesFromHelp(helpText: string): {
   return { modes, approvalModes };
 }
 
-async function discoverCursor(binaryPath: string): Promise<DiscoveredSessionOptions> {
+async function discoverCursor(
+  binaryPath: string,
+  homeDir: string = os.homedir()
+): Promise<DiscoveredSessionOptions> {
   const agentId = 'cursor';
-  const help = await runCmd(binaryPath, ['--help'], 8_000);
+  const [help, listModelsResult] = await Promise.all([
+    runCmd(binaryPath, ['--help'], 8_000),
+    runCmd(binaryPath, ['--list-models'], 10_000),
+  ]);
   const { modes, approvalModes } = parseCursorModesFromHelp(`${help.stdout}\n${help.stderr}`);
 
-  // Try several known invocations
-  const attempts = [
-    ['models'],
-    ['--list-models'],
-    ['models', '--json'],
-  ];
   let models: CatalogModel[] = [];
-  for (const args of attempts) {
-    const result = await runCmd(binaryPath, args, 20_000);
-    const parsed = parseCursorModelsOutput(`${result.stdout}\n${result.stderr}`);
-    if (parsed.length > 0) {
-      models = parsed;
-      break;
+  let source: SessionOptionsSource = 'empty';
+
+  if (listModelsResult.code === 0) {
+    models = parseCursorModelsOutput(`${listModelsResult.stdout}\n${listModelsResult.stderr}`);
+  } else {
+    const combined = `${listModelsResult.stdout}\n${listModelsResult.stderr}`;
+    const needsAuth = /authentication required|auth(?:entication)?|login/i.test(combined);
+    if (!needsAuth) {
+      const modelsCmd = await runCmd(binaryPath, ['models'], 10_000);
+      if (modelsCmd.code === 0) {
+        models = parseCursorModelsOutput(`${modelsCmd.stdout}\n${modelsCmd.stderr}`);
+      }
     }
   }
 
+  if (models.length > 0) {
+    source = 'live';
+  } else {
+    const cachedModels = readCursorCliConfigModels(homeDir);
+    const merged: CatalogModel[] = [...cachedModels];
+    for (const fallbackId of CURSOR_FALLBACK_MODELS) {
+      if (!merged.some((m) => m.id === fallbackId)) {
+        merged.push({
+          id: fallbackId,
+          label: fallbackId,
+          isDefault: merged.length === 0,
+          options: [],
+        });
+      }
+    }
+    models = merged;
+    source = cachedModels.length > 0 ? 'cache' : 'help';
+  }
+
   return {
-    source: models.length > 0 ? 'live' : 'empty',
+    source,
     catalog: {
       agentId,
       supportsExecutionMode: modes.length > 0,
@@ -1062,129 +1322,119 @@ async function discoverCursor(binaryPath: string): Promise<DiscoveredSessionOpti
 }
 
 // ---------------------------------------------------------------------------
-// Gemini CLI
+// Antigravity (agy)
 // ---------------------------------------------------------------------------
 
-function parseGeminiModesFromHelp(helpText: string): {
-  modes: AgentModeOption[];
-  approvalModes: AgentModeOption[];
-} {
-  const values: string[] = [];
-  const m = helpText.match(/--approval-mode\b[\s\S]{0,300}?(?:\[choices:\s*([^\]]+)\]|\(choices:\s*([^)]+)\))/i);
-  if (m) {
-    const raw = m[1] || m[2] || '';
-    for (const token of raw.split(',')) {
-      const cleaned = token.replace(/["']/g, '').trim();
-      if (cleaned && !values.includes(cleaned)) {
-        values.push(cleaned);
-      }
-    }
-  } else if (/--approval-mode\b/i.test(helpText)) {
-    values.push('default', 'auto_edit', 'yolo', 'plan');
-  } else if (/--yolo\b/i.test(helpText)) {
-    values.push('default', 'yolo');
-  }
+async function discoverAntigravity(binaryPath: string): Promise<DiscoveredSessionOptions> {
+  const agentId = 'antigravity';
+  const [acpInfo, modelsCmd] = await Promise.all([
+    probeAcpSessionInfo(binaryPath),
+    runCmd(binaryPath, ['models'], 15_000),
+  ]);
 
-  const hasPlan = values.includes('plan');
+  const modeDescriptions: Record<string, string> = {
+    default: '正常执行模式，按所选权限等级运行',
+    plan: '只读规划模式，先制定方案再实施（--mode plan）',
+  };
+
+  // Collaboration modes: prefer live ACP modes if they include default/plan, else standard default + plan
+  const acpCollabModes = acpInfo.modes.filter(
+    (m) => m.id === 'default' || m.id === 'plan'
+  );
   const modes: AgentModeOption[] =
-    values.length > 0
-      ? [
+    acpCollabModes.length > 0
+      ? acpCollabModes.map((m) => ({
+          ...m,
+          description: m.description || modeDescriptions[m.id],
+        }))
+      : [
           {
             id: 'default',
             label: 'Default',
-            description: '正常执行模式，按所选权限等级运行',
+            description: modeDescriptions.default,
             isDefault: true,
           },
-          ...(hasPlan
-            ? [
-                {
-                  id: 'plan',
-                  label: 'Plan',
-                  description: '只读规划模式（--approval-mode plan）',
-                  isDefault: false,
-                },
-              ]
-            : []),
-        ]
-      : [];
-
-  const geminiLabels: Record<string, string> = {
-    default: 'Manual',
-    auto_edit: 'Accept Edits',
-    yolo: 'Full Access',
-  };
-  const geminiDescriptions: Record<string, string> = {
-    default: '修改文件或执行命令前请求批准',
-    auto_edit: '自动批准文件编辑，执行命令等仍请求批准',
-    yolo: '自动批准所有操作，不再弹窗确认',
-  };
-  const approvalValues = values.filter((v) => v !== 'plan');
-  const approvalModes: AgentModeOption[] = [
-    ...approvalValues.map((v) => ({
-      id: v,
-      label: geminiLabels[v] || v,
-      description: geminiDescriptions[v],
-      isDefault: false,
-    })),
-    ...(approvalValues.length > 0
-      ? [
           {
-            id: '__cli_default__',
-            label: 'Custom (settings.json)',
-            description: '使用 ~/.gemini/settings.json 中定义的权限',
-            isDefault: true,
+            id: 'plan',
+            label: 'Plan',
+            description: modeDescriptions.plan,
+            isDefault: false,
           },
-        ]
-      : []),
+        ];
+
+  const approvalModes: AgentModeOption[] = [
+    {
+      id: '__cli_default__',
+      label: 'Custom (settings.json)',
+      description: '使用 ~/.gemini/antigravity-cli/settings.json 中定义的权限（默认）',
+      isDefault: true,
+    },
+    {
+      id: 'default',
+      label: 'Manual',
+      description: '修改文件或执行命令前请求批准',
+      isDefault: false,
+    },
+    {
+      id: 'accept-edits',
+      label: 'Accept Edits',
+      description: '自动批准文件编辑，执行命令等仍请求批准',
+      isDefault: false,
+    },
+    {
+      id: 'auto',
+      label: 'Auto',
+      description: '自动批准文件编辑与常规命令，高风险操作仍请求确认',
+      isDefault: false,
+    },
+    {
+      id: 'yolo',
+      label: 'Full Access',
+      description: '自动批准所有操作，不再弹窗确认',
+      isDefault: false,
+    },
   ];
 
-  return { modes, approvalModes };
-}
-
-async function discoverGemini(binaryPath: string): Promise<DiscoveredSessionOptions> {
-  const agentId = 'gemini-cli';
-  const help = await runCmd(binaryPath, ['--help'], 8_000);
-  const { modes, approvalModes } = parseGeminiModesFromHelp(`${help.stdout}\n${help.stderr}`);
-
-  const attempts = [['models'], ['--list-models'], ['list-models']];
-  let models: CatalogModel[] = [];
-  for (const args of attempts) {
-    const result = await runCmd(binaryPath, args, 15_000);
-    const lines = `${result.stdout}\n${result.stderr}`
+  let models: CatalogModel[] = [...acpInfo.models];
+  if (models.length === 0) {
+    const lines = `${modelsCmd.stdout}\n${modelsCmd.stderr}`
       .split('\n')
       .map((l) => l.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim())
       .filter(Boolean);
     for (const line of lines) {
-      // Prefer lines that look like model ids
-      const m = line.match(/\b(gemini-[a-z0-9.-]+)\b/i) || line.match(/^([a-z0-9][a-z0-9._/-]*)$/i);
+      const m =
+        line.match(/\b((?:gemini|claude|gpt)-[a-z0-9._-]+)\b/i) ||
+        line.match(/^([a-z0-9][a-z0-9._/-]*)$/i);
       if (!m) continue;
       const id = m[1];
       if (models.some((x) => x.id === id)) continue;
       models.push({ id, label: id, isDefault: models.length === 0, options: [] });
     }
-    if (models.length > 0) break;
   }
 
-  // settings.json selected model if present
-  const settings = readJsonFile<any>(path.join(os.homedir(), '.gemini', 'settings.json'));
+  // ~/.gemini/antigravity-cli/settings.json (or legacy ~/.gemini/settings.json) selected model
+  const agySettings = readJsonFile<any>(
+    path.join(os.homedir(), '.gemini', 'antigravity-cli', 'settings.json')
+  );
+  const legacySettings = readJsonFile<any>(path.join(os.homedir(), '.gemini', 'settings.json'));
   const selected =
-    settings?.model ||
-    settings?.selectedModel ||
-    settings?.general?.model ||
-    settings?.model?.name;
+    agySettings?.model ||
+    agySettings?.selectedModel ||
+    legacySettings?.model ||
+    legacySettings?.selectedModel;
   if (typeof selected === 'string' && selected && !models.some((m) => m.id === selected)) {
     models.unshift({ id: selected, label: selected, isDefault: true, options: [] });
   }
 
   return {
-    source: models.length > 0 ? 'live' : 'empty',
+    source: models.length > 0 || acpInfo.modes.length > 0 ? 'live' : 'empty',
     catalog: {
       agentId,
       supportsExecutionMode: modes.length > 0,
       supportsWorktree: true,
       modes,
       approvalModes,
-      modeLaunchFlag: '--approval-mode',
+      modeLaunchFlag: '--mode',
       modelLaunchFlag: '--model',
       models,
     },
@@ -1296,10 +1546,12 @@ export async function discoverSessionOptions(
       return discoverOpenCode(binaryPath);
     case 'cursor':
       return discoverCursor(binaryPath);
-    case 'gemini-cli':
-      return discoverGemini(binaryPath);
+    case 'antigravity':
+      return discoverAntigravity(binaryPath);
     case 'aider':
       return discoverAider(binaryPath);
+    case 'pi':
+      return discoverPi(binaryPath);
     default:
       return { source: 'empty', catalog: emptyCatalog(canonical) };
   }

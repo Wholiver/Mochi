@@ -1,4 +1,4 @@
-# NotchAgent 2.0: Full-Stack Implementation & Evolution Summary Report (Phase 3)
+# Mochi 2.0: Full-Stack Implementation & Evolution Summary Report (Phase 3)
 ## From Multi-Dimensional Swarm Research to Native-Grade macOS Notch AI Cockpit
 
 - **Coordinator**: `@coordinator` (Swarm Coordinator)
@@ -8,7 +8,7 @@
   - `@composer-worker` (Perspective 3: Modern Agent Composer & 5-Tab Settings Center)
   - `@notch-worker` (Perspective 4: macOS Notch Kinematics & Mascot Choreography)
   - `@monitor` (Swarm Stall Sentinel)
-- **Target Deliverable**: Complete Frontend & Backend Evolution of `NotchAgent`
+- **Target Deliverable**: Complete Frontend & Backend Evolution of `Mochi`
 - **Date**: November 2026
 - **Status**: ✅ **VERIFIED & PRODUCTION READY**
 
@@ -16,7 +16,7 @@
 
 ## 1. Executive Summary
 
-This project evolved `NotchAgent` from an initial prototype with a static placeholder textbox into an **ambient, hardware-anchored macOS Multi-Agent AI Cockpit**. 
+This project evolved `Mochi` from an initial prototype with a static placeholder textbox into an **ambient, hardware-anchored macOS Multi-Agent AI Cockpit**. 
 
 Guided by our fundamental architectural philosophy—**never reinvent in-process LLM reasoning loops, but serve as an ambient, non-intrusive macOS control plane that orchestrates local CLI agents (`claude`, `codex`, `opencode`)**—we completed a three-phase closed-loop cycle:
 
@@ -36,7 +36,7 @@ Guided by our fundamental architectural philosophy—**never reinvent in-process
    - **Transcript Rendering Engine (`web/src/components/StreamingChat.tsx`)**: Rebuilt with rich Markdown parsing, syntax-highlighted code fences with one-click copy, collapsible thinking process accordions with duration badges, structured collapsible tool call cards (`ToolCallPill.tsx`), and micro-diff inspection cards (`InlineDiffHunk.tsx`).
    - **Modern Composer Bar (`web/src/components/ComposerPill.tsx`)**: Upgraded with `⚡ 执行 (Act)` vs `📋 规划 (Plan)` mode switch, `💭 思考` budget cycling, `🌿 Worktree 隔离` toggle, `@` context reference popover (`@git:diff`, `@terminal:output`, `@file`), `/` slash command menu (`/plan`, `/diff`, `/test`, `/clear`), prompt history navigation (Up/Down arrow), and IME composition protection.
    - **Comprehensive Settings Center (`web/src/components/SettingsModal.tsx`)**: Implemented 5-tab architecture (CLI Engines with path/version/auth status, ACP/MCP server registry, 3-tier Security sandboxes, Workspace/API Keys, and Mascot/Hotkey customization).
-   - **Mac Desktop Integration (`Sources/NotchAgent/`)**: AppKit floating notch panel dynamically orchestrating gateway daemon and fetching live heatmaps.
+   - **Mac Desktop Integration (`Sources/Mochi/`)**: AppKit floating notch panel dynamically orchestrating gateway daemon and fetching live heatmaps.
 
 ---
 
@@ -97,7 +97,7 @@ roblox/
 │   │       ├── PermissionGuard.tsx               # Security confirmation modal
 │   │       └── InboxTray.tsx                     # Multi-session background task tray
 │
-└── Sources/NotchAgent/
+└── Sources/Mochi/
     ├── AgentBridge/AgentProcessManager.swift     # Auto-spawns and monitors gateway daemon
     ├── AgentBridge/AgentClient.swift             # Swift async REST client
     └── UI/NotchView.swift                        # AppKit native notch panel
@@ -123,7 +123,7 @@ roblox/
   ✓ StreamJsonTransformer emitted 5 structured SSE events properly
 
 ▶ Test 4: PtyMultiplexer
-  ✓ PtyMultiplexer spawned node-pty process and captured output: "NotchAgent PTY Alive"
+  ✓ PtyMultiplexer spawned node-pty process and captured output: "Mochi PTY Alive"
 
 ▶ Test 5: Gateway HTTP & REST API Endpoints
   ✓ GET /health responded: status=ok, detectedAgents=3
@@ -137,7 +137,7 @@ roblox/
 
 ### 3.2 Gateway End-to-End Live Integration (`npm run --prefix gateway test:e2e`)
 ```
-🚀 [E2E] Starting live NotchAgent Gateway E2E Verification...
+🚀 [E2E] Starting live Mochi Gateway E2E Verification...
 ✅ [E2E] Gateway daemon started and healthy on port 4199
 ✅ [E2E] /health verified: status=ok, version=2.0.0, detectedAgents=3
 ✅ [E2E] /api/agents verified: 6 agents detected. Active provider: claude-code
@@ -167,10 +167,10 @@ dist/assets/index-CIUg1wdB.js   566.81 kB │ gzip: 156.07 kB
 ### 3.4 Swift AppKit Desktop Shell Build (`swift build`)
 ```
 Building for debugging...
-[3/6] Emitting module NotchAgent
-[4/6] Compiling NotchAgent AgentProcessManager.swift
-[5/7] Linking NotchAgent
-[6/7] Applying NotchAgent
+[3/6] Emitting module Mochi
+[4/6] Compiling Mochi AgentProcessManager.swift
+[5/7] Linking Mochi
+[6/7] Applying Mochi
 Build complete! (2.10s)
 ```
 

@@ -1,16 +1,16 @@
-# NotchAgent 2.0: Implementation & QA Verification Report
+# Mochi 2.0: Implementation & QA Verification Report
 
 **Author**: `@verifier` [QA-Verifier]  
 **Date**: November 13, 2026  
 **Status**: ✅ **VERIFIED & PASSED (Phase 4 Complete)**  
 **Target Environment**: macOS 14.0+ (Apple Silicon arm64e / arm64)  
-**Deliverables**: `gateway/`, `web/`, `shared/protocol.ts`, `Sources/NotchAgent/`, `docs/`
+**Deliverables**: `gateway/`, `web/`, `shared/protocol.ts`, `Sources/Mochi/`, `docs/`
 
 ---
 
 ## 1. Executive Summary
 
-NotchAgent 2.0 has been successfully architected, implemented, and verified across all four project phases. The monolithic legacy custom OpenAI agent in `agent/` has been deprecated and replaced by a high-performance **Dual-Engine Multi-Agent Architecture**:
+Mochi 2.0 has been successfully architected, implemented, and verified across all four project phases. The monolithic legacy custom OpenAI agent in `agent/` has been deprecated and replaced by a high-performance **Dual-Engine Multi-Agent Architecture**:
 
 1. **Local Bridge Gateway (`gateway/`)**:
    - Port 4096 Express REST + SSE stream + duplex WebSocket PTY server.
@@ -27,14 +27,14 @@ NotchAgent 2.0 has been successfully architected, implemented, and verified acro
    - Streaming Chat with 7-stop non-linear scroll fade mask, collapsible tool status pills (`Bash`, `Read`, `Edit`, `Grep`), inline micro-diff viewer (`[✓ 应用]` / `[✗ 放弃]`), and permission approval gate.
    - Embedded `xterm.js` terminal connected to the gateway PTY WebSocket with resize observer and signal propagation.
 
-3. **Native macOS Desktop Shell (`Sources/NotchAgent/`)**:
+3. **Native macOS Desktop Shell (`Sources/Mochi/`)**:
    - Native AppKit floating notch window with Top-anchor geometry.
    - Seamless daemon lifecycle management via `AgentProcessManager`: auto-launches and monitors `gateway/dist/index.cjs`.
    - Native `AgentClient` dynamically fetching `/api/telemetry/heatmap` and `/api/agents`.
    - Clean 3-Tier `MacControlKit` computer control MCP server (`mac-control-mcp`) unchanged and fully integrated.
 
 4. **Self-Contained Application Packaging (`scripts/package-app.sh`)**:
-   - Single-command build packaging `NotchAgent` release binary, `mac-control-mcp`, compiled `gateway/dist/index.cjs`, and compiled `web/dist` bundle inside `NotchAgent.app/Contents/Resources`.
+   - Single-command build packaging `Mochi` release binary, `mac-control-mcp`, compiled `gateway/dist/index.cjs`, and compiled `web/dist` bundle inside `Mochi.app/Contents/Resources`.
 
 ---
 
@@ -94,16 +94,16 @@ NotchAgent 2.0 has been successfully architected, implemented, and verified acro
 ### 2.2 Files Modified (MODIFY)
 | Component | File Path | Changes Made |
 | :--- | :--- | :--- |
-| **Swift Bridge** | `Sources/NotchAgent/AgentBridge/AgentProcessManager.swift` | Auto-spawns and monitors `gateway/dist/index.cjs` on port 4096; resolves bundled runtime. |
-| **Swift Bridge** | `Sources/NotchAgent/AgentBridge/AgentClient.swift` | Added async `fetchHeatmap` and dynamic `fetchAgents` matching gateway REST endpoints. |
-| **Swift UI** | `Sources/NotchAgent/UI/ActivityHeatmapView.swift` | Dynamically fetches activity matrix from daemon `/api/telemetry/heatmap` with live refresh. |
-| **Swift UI** | `Sources/NotchAgent/UI/SettingsView.swift` | Added CLI agent selection dropdown and daemon health status indicator. |
-| **Swift UI** | `Sources/NotchAgent/UI/NotchView.swift` | Synchronized selected model and provider routing to daemon. |
-| **Swift Config** | `Sources/NotchAgent/Config/AppConfig.swift` | Added dynamic provider registration and default workspace paths. |
-| **Swift Config** | `Sources/NotchAgent/Config/AgentState.swift` | Preserved backward-compatible session and streaming state management. |
-| **Swift Entry** | `Sources/NotchAgent/main.swift` | Bootstraps `AgentProcessManager` on startup and terminates on exit. |
-| **Swift Tests** | `Tests/NotchAgentTests/NotchAgentTests.swift` | Updated test expectations for dynamic providers while preserving all 44 test cases. |
-| **Packaging** | `scripts/package-app.sh` | Builds release binary, compiles `gateway` and `web`, and bundles into `NotchAgent.app`. |
+| **Swift Bridge** | `Sources/Mochi/AgentBridge/AgentProcessManager.swift` | Auto-spawns and monitors `gateway/dist/index.cjs` on port 4096; resolves bundled runtime. |
+| **Swift Bridge** | `Sources/Mochi/AgentBridge/AgentClient.swift` | Added async `fetchHeatmap` and dynamic `fetchAgents` matching gateway REST endpoints. |
+| **Swift UI** | `Sources/Mochi/UI/ActivityHeatmapView.swift` | Dynamically fetches activity matrix from daemon `/api/telemetry/heatmap` with live refresh. |
+| **Swift UI** | `Sources/Mochi/UI/SettingsView.swift` | Added CLI agent selection dropdown and daemon health status indicator. |
+| **Swift UI** | `Sources/Mochi/UI/NotchView.swift` | Synchronized selected model and provider routing to daemon. |
+| **Swift Config** | `Sources/Mochi/Config/AppConfig.swift` | Added dynamic provider registration and default workspace paths. |
+| **Swift Config** | `Sources/Mochi/Config/AgentState.swift` | Preserved backward-compatible session and streaming state management. |
+| **Swift Entry** | `Sources/Mochi/main.swift` | Bootstraps `AgentProcessManager` on startup and terminates on exit. |
+| **Swift Tests** | `Tests/MochiTests/MochiTests.swift` | Updated test expectations for dynamic providers while preserving all 44 test cases. |
+| **Packaging** | `scripts/package-app.sh` | Builds release binary, compiles `gateway` and `web`, and bundles into `Mochi.app`. |
 | **Root** | `README.md` | Updated architecture overview, CLI agent support, and build commands. |
 | **Root** | `.gitignore` | Added build outputs, `dist/`, `node_modules/`, and test artifacts. |
 
@@ -123,10 +123,10 @@ The legacy custom OpenAI agent codebase (49,335 lines) in `agent/` was completel
 - `Package.swift`: Swift Package Manager manifest remained dependency-free.
 - `Sources/MacControlKit/*`: 3-Tier Execution Funnel (`AXTreeDumper.swift`, `ActionExecutor.swift`, `HotkeyManager.swift`, `Models.swift`, `SelfAppFilter.swift`, `VisionOCRFallback.swift`).
 - `Sources/MacControlMCP/*`: Standalone MCP server executable (`MCPServer.swift`, `main.swift`).
-- `Sources/NotchAgent/UI/NotchShape.swift`: SVG concave Bézier ear curve geometry.
-- `Sources/NotchAgent/UI/BloubView.swift`: Native WKWebView wrapper for the Bloub SVG mascot.
-- `Sources/NotchAgent/Resources/bloub/*`: Embedded SVG/JS mascot runtime.
-- `Sources/NotchAgent/Resources/opencode-ui/*`: Prompt input components and themes.
+- `Sources/Mochi/UI/NotchShape.swift`: SVG concave Bézier ear curve geometry.
+- `Sources/Mochi/UI/BloubView.swift`: Native WKWebView wrapper for the Bloub SVG mascot.
+- `Sources/Mochi/Resources/bloub/*`: Embedded SVG/JS mascot runtime.
+- `Sources/Mochi/Resources/opencode-ui/*`: Prompt input components and themes.
 
 ---
 
@@ -138,12 +138,12 @@ cd gateway && npm test
 ```
 **Output:**
 ```
-> notch-agent-gateway@2.0.0 test
+> mochi-gateway@2.0.0 test
 > esbuild tests/test_all.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/test_all.cjs --external:node-pty && node dist/test_all.cjs
 
   dist/test_all.cjs  1.3mb ⚠️
 ⚡ Done in 21ms
-🧪 Starting NotchAgent Gateway Test Suite...
+🧪 Starting Mochi Gateway Test Suite...
 
 ▶ Test 1: AgentDiscoveryService
   ✓ Search paths initialized (42 paths scanned)
@@ -159,7 +159,7 @@ cd gateway && npm test
   ✓ StreamJsonTransformer emitted 5 structured SSE events properly
 
 ▶ Test 4: PtyMultiplexer
-  ✓ PtyMultiplexer spawned node-pty process and captured output: "NotchAgent PTY Alive"
+  ✓ PtyMultiplexer spawned node-pty process and captured output: "Mochi PTY Alive"
 
 ▶ Test 5: Gateway HTTP & REST API Endpoints
   ✓ GET /health responded: status=ok, detectedAgents=4
@@ -177,12 +177,12 @@ cd gateway && npm run test:e2e
 ```
 **Output:**
 ```
-> notch-agent-gateway@2.0.0 test:e2e
+> mochi-gateway@2.0.0 test:e2e
 > esbuild tests/e2e_live_gateway.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/e2e_live_gateway.cjs --external:node-pty && node dist/e2e_live_gateway.cjs
 
   dist/e2e_live_gateway.cjs  135.1kb
 ⚡ Done in 5ms
-🚀 [E2E] Starting live NotchAgent Gateway E2E Verification...
+🚀 [E2E] Starting live Mochi Gateway E2E Verification...
 ✅ [E2E] Gateway daemon started and healthy on port 4199
 ✅ [E2E] /health verified: status=ok, version=2.0.0, detectedAgents=4
 ✅ [E2E] /api/agents verified: 6 agents detected. Active provider: claude-code
@@ -205,10 +205,10 @@ cd web && npm run typecheck && npm run build
 ```
 **Output:**
 ```
-> notch-agent-web@1.0.0 typecheck
+> mochi-web@1.0.0 typecheck
 > tsc --noEmit
 
-> notch-agent-web@1.0.0 build
+> mochi-web@1.0.0 build
 > tsc && vite build
 
 vite v5.4.21 building for production...
@@ -229,12 +229,12 @@ swift test
 Building for debugging...
 Build complete! (0.20s)
 Test Suite 'All tests' started at 2026-11-13 12:58:49.028.
-Test Suite 'NotchAgentPackageTests.xctest' started at 2026-11-13 12:58:49.031.
+Test Suite 'MochiPackageTests.xctest' started at 2026-11-13 12:58:49.031.
 Test Suite 'MacControlTests' started at 2026-11-13 12:58:49.031.
 	 Executed 13 tests, with 0 failures (0 unexpected) in 1.261 (1.262) seconds
-Test Suite 'NotchAgentTests' started at 2026-11-13 12:58:50.293.
+Test Suite 'MochiTests' started at 2026-11-13 12:58:50.293.
 	 Executed 31 tests, with 0 failures (0 unexpected) in 3.055 (3.059) seconds
-Test Suite 'NotchAgentPackageTests.xctest' passed at 2026-11-13 12:58:53.352.
+Test Suite 'MochiPackageTests.xctest' passed at 2026-11-13 12:58:53.352.
 	 Executed 44 tests, with 0 failures (0 unexpected) in 4.316 (4.322) seconds
 Test Suite 'All tests' passed at 2026-11-13 12:58:53.353.
 	 Executed 44 tests, with 0 failures (0 unexpected) in 4.316 (4.324) seconds
@@ -256,20 +256,20 @@ Test Suite 'All tests' passed at 2026-11-13 12:58:53.353.
 > tsc && vite build
 ✓ built in 1.58s
 
-📦 Building NotchAgent release binary...
+📦 Building Mochi release binary...
 Building for production...
-Linking NotchAgent
+Linking Mochi
 Build complete! (16.57s)
 
-🛠️ Creating macOS App Bundle layout at ./build/NotchAgent.app...
-✅ App bundle created at ./build/NotchAgent.app
-👉 You can run it with: open ./build/NotchAgent.app
+🛠️ Creating macOS App Bundle layout at ./build/Mochi.app...
+✅ App bundle created at ./build/Mochi.app
+👉 You can run it with: open ./build/Mochi.app
 ```
 
 **Resource Layout Verification:**
 ```
-build/NotchAgent.app/Contents/Resources/
-├── NotchAgent_NotchAgent.bundle
+build/Mochi.app/Contents/Resources/
+├── Mochi_Mochi.bundle
 ├── bloub/
 │   ├── bloub.html
 │   └── bloub.min.js
@@ -327,16 +327,16 @@ npm run dev
 # Opens at http://localhost:5173 with auto-proxy to daemon port 4096
 ```
 
-### 5.3 Running the Native macOS Notch Agent (Development Mode)
+### 5.3 Running the Native macOS Mochi (Development Mode)
 ```bash
-swift run NotchAgent
+swift run Mochi
 # The Swift application will automatically start the gateway daemon on port 4096 if not already active.
 ```
 
 ### 5.4 Building & Launching the Packaged macOS App
 ```bash
 ./scripts/package-app.sh
-open build/NotchAgent.app
+open build/Mochi.app
 ```
 
 ---

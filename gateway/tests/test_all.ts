@@ -7,10 +7,12 @@ import { LocalTelemetryAggregator } from '../src/telemetry/aggregator.js';
 import { StreamJsonTransformer } from '../src/multiplexer/streamJson.js';
 import { PtyMultiplexer, PtyInstance, stripAnsi } from '../src/multiplexer/pty.js';
 import { CodexAdapter } from '../src/adapters/codexAdapter.js';
+import { AcpAdapter } from '../src/adapters/acpAdapter.js';
+import { ClaudeAdapter } from '../src/adapters/claudeAdapter.js';
 import { SseEvent } from '../../shared/protocol.js';
 
 async function runTests() {
-  console.log('🧪 Starting NotchAgent Gateway Test Suite...\n');
+  console.log('🧪 Starting Mochi Gateway Test Suite...\n');
 
   // 1. Discovery
   console.log('▶ Discovery');
@@ -59,14 +61,14 @@ async function runTests() {
   const ptyMux = new PtyMultiplexer();
   await new Promise<void>((resolve, reject) => {
     try {
-      const ptyInst = ptyMux.createSession('test-session-pty-01', '/bin/echo', ['NotchAgent PTY Alive'], process.cwd());
+      const ptyInst = ptyMux.createSession('test-session-pty-01', '/bin/echo', ['Mochi PTY Alive'], process.cwd());
       let outputData = '';
       ptyInst.onDataListeners.add((data) => {
         outputData += data;
       });
       ptyInst.onExitListeners.add((code) => {
         try {
-          assert(outputData.includes('NotchAgent PTY Alive'));
+          assert(outputData.includes('Mochi PTY Alive'));
           assert.strictEqual(code, 0);
           resolve();
         } catch (err) {
@@ -291,6 +293,164 @@ rl.on('line', (line) => {
       assert.strictEqual(firstTurnStart?.params?.approvalPolicy, 'on-request');
       assert.strictEqual(firstTurnStart?.params?.sandboxPolicy?.type, 'workspaceWrite');
       console.log('  ✓ app-server plan/approval/interrupt ok');
+    } finally {
+      await adapter.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
+  // 7. AcpAdapter cancel & hung-process recovery
+  console.log('\n▶ AcpAdapter cancel & recovery');
+  {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notch-acp-test-'));
+    const mockBin = path.join(tmpDir, 'mock-acp');
+    const mockScript = `#!/usr/bin/env node
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+function send(obj) { process.stdout.write(JSON.stringify(obj) + '\\n'); }
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
+  } else if (msg.method === 'session/new') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'acp-sess-1' } });
+  } else if (msg.method === 'session/load') {
+    send({ jsonrpc: '2.0', id: msg.id, result: {} });
+  } else if (msg.method === 'session/prompt') {
+    const promptText = msg.params?.prompt?.[0]?.text || '';
+    if (promptText === 'hang-turn') {
+      // Intentionally never respond to session/prompt or session/cancel
+      return;
+    }
+    send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk', content: { text: 'acp-recovered-ok' } } } });
+    send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } });
+  }
+});
+`;
+    fs.writeFileSync(mockBin, mockScript, { mode: 0o755 });
+    const events1: SseEvent[] = [];
+    const adapter = new AcpAdapter({
+      sessionId: 'sess-acp-recovery',
+      providerId: 'opencode',
+      binaryPath: mockBin,
+      cwd: tmpDir,
+      onEvent: (ev) => events1.push(ev),
+    });
+
+    try {
+      const startMs = Date.now();
+      const t1 = adapter.sendPrompt({ prompt: 'hang-turn' });
+      await new Promise((r) => setTimeout(r, 80));
+      await adapter.cancel();
+      await t1;
+      const cancelElapsed = Date.now() - startMs;
+      assert(cancelElapsed < 5000, `cancel should unblock promptly, took ${cancelElapsed}ms`);
+
+      const events2: SseEvent[] = [];
+      adapter.setEventHandler((ev) => events2.push(ev));
+      await adapter.sendPrompt({ prompt: 'normal-turn' });
+      assert(events2.some((e) => e.type === 'text_delta' && e.content === 'acp-recovered-ok'));
+      console.log('  ✓ ACP hung-turn cancel + process recycle recovery ok');
+    } finally {
+      await adapter.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
+  // 8. CodexAdapter init failure recovery
+  console.log('\n▶ CodexAdapter init failure recovery');
+  {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notch-codex-err-'));
+    const countFile = path.join(tmpDir, 'count.txt');
+    const mockBin = path.join(tmpDir, 'mock-codex-err');
+    const mockScript = `#!/usr/bin/env node
+const fs = require('fs');
+const readline = require('readline');
+let n = 0;
+try { n = parseInt(fs.readFileSync(${JSON.stringify(countFile)}, 'utf8'), 10) || 0; } catch {}
+n += 1;
+fs.writeFileSync(${JSON.stringify(countFile)}, String(n), 'utf8');
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+function send(obj) { process.stdout.write(JSON.stringify(obj) + '\\n'); }
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    if (n === 1) {
+      send({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: 'boot failed' } });
+      return;
+    }
+    send({ jsonrpc: '2.0', id: msg.id, result: {} });
+  } else if (msg.method === 'thread/start') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { thread: { id: 'thread-recovered' }, model: 'gpt-5.4' } });
+  } else if (msg.method === 'turn/start') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { turn: { id: 'turn-ok' } } });
+    send({ jsonrpc: '2.0', method: 'item/agentMessage/delta', params: { itemId: 'm1', delta: 'codex-recovered' } });
+    send({ jsonrpc: '2.0', method: 'turn/completed', params: { turn: { id: 'turn-ok', status: 'completed' } } });
+  }
+});
+`;
+    fs.writeFileSync(mockBin, mockScript, { mode: 0o755 });
+    const events1: SseEvent[] = [];
+    const adapter = new CodexAdapter({
+      sessionId: 'sess-codex-err',
+      providerId: 'codex',
+      binaryPath: mockBin,
+      cwd: tmpDir,
+      onEvent: (ev) => events1.push(ev),
+    });
+
+    try {
+      await adapter.sendPrompt({ prompt: 'turn 1 fails init' });
+      assert(events1.some((e) => e.type === 'error' && e.message.includes('boot failed')));
+
+      const events2: SseEvent[] = [];
+      adapter.setEventHandler((ev) => events2.push(ev));
+      await adapter.sendPrompt({ prompt: 'turn 2 recovers' });
+      assert(
+        events2.some((e) => e.type === 'text_delta' && e.content === 'codex-recovered'),
+        `Expected codex-recovered in events2, got: ${JSON.stringify(events2)}`
+      );
+      console.log('  ✓ Codex app-server init failure recycles & recovers ok');
+    } finally {
+      await adapter.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
+  // 9. ClaudeAdapter stale --resume auto-recovery
+  console.log('\n▶ ClaudeAdapter stale resume recovery');
+  {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notch-claude-err-'));
+    const mockBin = path.join(tmpDir, 'mock-claude');
+    const mockScript = `#!/usr/bin/env node
+const args = process.argv.slice(2);
+if (args.includes('--resume')) {
+  process.stderr.write('No conversation found with session ID\\n');
+  process.exit(1);
+}
+process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'claude-fresh-1' }) + '\\n');
+process.stdout.write(JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'claude-recovered' } }) + '\\n');
+process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success' }) + '\\n');
+process.exit(0);
+`;
+    fs.writeFileSync(mockBin, mockScript, { mode: 0o755 });
+    const events: SseEvent[] = [];
+    const adapter = new ClaudeAdapter({
+      sessionId: 'sess-claude-resume',
+      providerId: 'claude-code',
+      binaryPath: mockBin,
+      cwd: tmpDir,
+      onEvent: (ev) => events.push(ev),
+    });
+    adapter.setProviderSessionId('stale-claude-session');
+
+    try {
+      await adapter.sendPrompt({ prompt: 'hello' });
+      assert(events.some((e) => e.type === 'text_delta' && e.content === 'claude-recovered'));
+      assert.strictEqual(adapter.getProviderSessionId(), 'claude-fresh-1');
+      console.log('  ✓ Claude stale --resume auto-recovery ok');
     } finally {
       await adapter.stop();
       fs.rmSync(tmpDir, { recursive: true, force: true });

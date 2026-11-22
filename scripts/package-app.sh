@@ -7,10 +7,10 @@ cd "$ROOT"
 echo "📦 Building gateway daemon bundle..."
 (cd gateway && npm run build)
 
-echo "📦 Building NotchAgent release binary..."
+echo "📦 Building Mochi release binary..."
 swift build -c release
 
-APP_NAME="NotchAgent.app"
+APP_NAME="Mochi.app"
 APP_DIR="./build/$APP_NAME"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
@@ -26,14 +26,14 @@ mkdir -p "$RESOURCES_DIR/terminal"
 mkdir -p "$RESOURCES_DIR/gateway"
 mkdir -p "$RESOURCES_DIR/skills"
 
-cp .build/release/NotchAgent "$MACOS_DIR/NotchAgent"
-chmod +x "$MACOS_DIR/NotchAgent"
+cp .build/release/Mochi "$MACOS_DIR/Mochi"
+chmod +x "$MACOS_DIR/Mochi"
 
-cp -R Sources/NotchAgent/Resources/bloub/* "$RESOURCES_DIR/bloub/"
-cp -R Sources/NotchAgent/Resources/opencode-ui/* "$RESOURCES_DIR/opencode-ui/"
-cp -R Sources/NotchAgent/Resources/agent-icons/* "$RESOURCES_DIR/agent-icons/"
-cp -R Sources/NotchAgent/Resources/terminal/* "$RESOURCES_DIR/terminal/"
-find .build -name "NotchAgent_NotchAgent.bundle" -exec cp -R {} "$RESOURCES_DIR/" \; 2>/dev/null || true
+cp -R Sources/Mochi/Resources/bloub/* "$RESOURCES_DIR/bloub/"
+cp -R Sources/Mochi/Resources/opencode-ui/* "$RESOURCES_DIR/opencode-ui/"
+cp -R Sources/Mochi/Resources/agent-icons/* "$RESOURCES_DIR/agent-icons/"
+cp -R Sources/Mochi/Resources/terminal/* "$RESOURCES_DIR/terminal/"
+find .build -name "Mochi_Mochi.bundle" -exec cp -R {} "$RESOURCES_DIR/" \; 2>/dev/null || true
 cp gateway/dist/index.cjs "$RESOURCES_DIR/gateway/index.cjs"
 cp -R gateway/node_modules "$RESOURCES_DIR/gateway/node_modules"
 if [ -d skills ] && [ -n "$(ls -A skills 2>/dev/null)" ]; then
@@ -46,11 +46,11 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>NotchAgent</string>
+    <string>Mochi</string>
     <key>CFBundleIdentifier</key>
-    <string>com.notchagent.app</string>
+    <string>com.mochi.app</string>
     <key>CFBundleName</key>
-    <string>NotchAgent</string>
+    <string>Mochi</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

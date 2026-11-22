@@ -22,7 +22,7 @@ export class LocalTelemetryAggregator {
     let counts = this.cachedCounts;
     if (!counts || now - this.cacheTimestamp >= this.CACHE_TTL_MS) {
       counts = new Map<string, number>();
-      await this.scanNotchAgentLogs(counts);
+      await this.scanMochiLogs(counts);
       this.cachedCounts = counts;
       this.cacheTimestamp = now;
     }
@@ -31,12 +31,12 @@ export class LocalTelemetryAggregator {
   }
 
   /**
-   * Scan NotchAgent's own sessions in ~/.config/notch-agent/sessions.json.
-   * Counts only user-initiated prompts (role === 'user') in NotchAgent-owned sessions.
+   * Scan Mochi's own sessions in ~/.config/mochi/sessions.json.
+   * Counts only user-initiated prompts (role === 'user') in Mochi-owned sessions.
    */
-  private async scanNotchAgentLogs(counts: Map<string, number>): Promise<void> {
+  private async scanMochiLogs(counts: Map<string, number>): Promise<void> {
     const home = os.homedir();
-    const configDir = path.join(home, '.config', 'notch-agent');
+    const configDir = path.join(home, '.config', 'mochi');
     if (!fs.existsSync(configDir)) return;
 
     const sessionsPath = path.join(configDir, 'sessions.json');

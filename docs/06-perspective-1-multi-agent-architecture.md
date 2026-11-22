@@ -3,7 +3,7 @@
 
 - **Author**: `@arch-worker` [Multi-Agent Harness & Systems Architecture Specialist]
 - **Target Audience**: `@coordinator`, `@daemon_engineer`, `@frontend_engineer`, `@verifier`, `@auditor`
-- **Scope**: Multi-agent CLI orchestration, protocol triad (ACP vs. Stream-JSON vs. PTY), dual-mode switching (Visual Chat ⇄ Native Terminal), background daemon lifecycle, local telemetry aggregation (7x19 Activity Heatmap), and reference implementation blueprint for the macOS Notch AI Cockpit (`NotchAgent`).
+- **Scope**: Multi-agent CLI orchestration, protocol triad (ACP vs. Stream-JSON vs. PTY), dual-mode switching (Visual Chat ⇄ Native Terminal), background daemon lifecycle, local telemetry aggregation (7x19 Activity Heatmap), and reference implementation blueprint for the macOS Notch AI Cockpit (`Mochi`).
 - **Date**: November 2026
 - **Status**: Production Blueprint & Architectural Specification
 
@@ -31,7 +31,7 @@ The first wave of AI engineering tools embedded proprietary, monolithic Large La
                                           VS.
 
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                     MODERN AMBIENT CONTROL PLANE (NotchAgent 2.0)                      │
+│                     MODERN AMBIENT CONTROL PLANE (Mochi 2.0)                      │
 │                                                                                        │
 │  ┌──────────────────────────────────────────────────────────────────────────────────┐  │
 │  │                    macOS Hardware Anchor (Notch Top-Bar HUD)                     │  │
@@ -54,13 +54,13 @@ The first wave of AI engineering tools embedded proprietary, monolithic Large La
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The mission of `NotchAgent` is to serve as an **ambient, hardware-anchored control plane** resting naturally inside the MacBook camera notch. Rather than executing custom LLM calls, `NotchAgent` operates as a **Universal Agent Harness**: discovering installed CLI tools, provisioning isolated Git worktrees, intercepting risky terminal commands, multiplexing between high-fidelity chat bubbles and raw `xterm.js` terminals, and harvesting on-disk logs into a persistent activity heatmap.
+The mission of `Mochi` is to serve as an **ambient, hardware-anchored control plane** resting naturally inside the MacBook camera notch. Rather than executing custom LLM calls, `Mochi` operates as a **Universal Agent Harness**: discovering installed CLI tools, provisioning isolated Git worktrees, intercepting risky terminal commands, multiplexing between high-fidelity chat bubbles and raw `xterm.js` terminals, and harvesting on-disk logs into a persistent activity heatmap.
 
 ---
 
 ## 2. Benchmark Reverse-Engineering & Comparative Analysis
 
-To formulate the architecture of `NotchAgent`, we systematically audited 10 pioneering open-source projects and developer frameworks that tackle multi-agent orchestration, PTY multiplexing, and protocol abstraction.
+To formulate the architecture of `Mochi`, we systematically audited 10 pioneering open-source projects and developer frameworks that tackle multi-agent orchestration, PTY multiplexing, and protocol abstraction.
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -150,7 +150,7 @@ To formulate the architecture of `NotchAgent`, we systematically audited 10 pion
 | **Volt** | TypeScript | CLI hooks + stdio | Hook-driven subprocess | In-place + Worktree | CLI / TUI / Headless | Node.js supervisor loop | Pre-execution hook guard |
 | **claude-code-ui** | Node.js + Express | WebSocket + `node-pty` | `node-pty` master | Shared working directory| Web-based `xterm.js` terminal | Express server session map | PTY interactive keyboard input |
 | **claude_codex_bridge**| Python + Shell | Socket / FIFO pipes | Daemon process (`caskd`) | Staged sync folder | Split terminal / tmux panes | Background daemon with file queues | Manual terminal confirmation |
-| **NotchAgent (Ours)** | **Swift AppKit + Node.js** | **ACP + Stream-JSON + PTY** | **Discovered CLI binary** | **Git Worktrees (`agent/*`)**| **macOS Notch: Chat ⇄ xterm.js** | **Gateway daemon (:4096) + Tray** | **Visual Approval Cards + ACP RPC** |
+| **Mochi (Ours)** | **Swift AppKit + Node.js** | **ACP + Stream-JSON + PTY** | **Discovered CLI binary** | **Git Worktrees (`agent/*`)**| **macOS Notch: Chat ⇄ xterm.js** | **Gateway daemon (:4096) + Tray** | **Visual Approval Cards + ACP RPC** |
 
 ---
 
@@ -183,7 +183,7 @@ Modern harnesses orchestrate **heterogeneous local CLI agents as black-box execu
 
 A developer machine may have agents installed via Homebrew, `npm -g`, `bun add -g`, `cargo install`, pip, or direct macOS `.app` bundles. Furthermore, GUI apps launched from macOS Finder / Dock do not inherit shell startup files (`.zshrc`, `.bashrc`), leading to the infamous "command not found: claude" bug.
 
-`NotchAgent` implements a **Robust Multi-Tier Discovery Engine** (`gateway/src/discovery/agents.ts`):
+`Mochi` implements a **Robust Multi-Tier Discovery Engine** (`gateway/src/discovery/agents.ts`):
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -236,7 +236,7 @@ A developer machine may have agents installed via Homebrew, `npm -g`, `bun add -
 
 ### 3.3 Agent CLI Execution Flags & Environment Adaptation Matrix
 
-Different agents require specific flags to operate cleanly under an orchestration harness. The table below outlines how `NotchAgent` launches each agent:
+Different agents require specific flags to operate cleanly under an orchestration harness. The table below outlines how `Mochi` launches each agent:
 
 | Agent CLI | Binary Candidates | Headless Stream Command & Flags | Interactive PTY Command | Auth / Config Probe | Native ACP Support |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -256,7 +256,7 @@ When multiple agents run in parallel (or when an agent runs in the background wh
 - `.git/index.lock` collisions occur when multiple processes run `git add` or `git status`.
 - Merge conflicts arise between independent agent tasks.
 
-`NotchAgent` employs **Git Worktree Isolation** (`gateway/src/session/worktree.ts`):
+`Mochi` employs **Git Worktree Isolation** (`gateway/src/session/worktree.ts`):
 
 ```
                                     User's Main Working Copy
@@ -277,13 +277,13 @@ When multiple agents run in parallel (or when an agent runs in the background wh
 #### Worktree Lifecycle:
 1. **Creation**:
    ```bash
-   git worktree add -b "agent/<sessionId>" "$HOME/.cache/notch-agent/worktrees/<sessionId>" HEAD
+   git worktree add -b "agent/<sessionId>" "$HOME/.cache/mochi/worktrees/<sessionId>" HEAD
    ```
    This creates an isolated working directory sharing the same underlying `.git` object store without copying file history. Creation takes $<50\text{ms}$.
 2. **Execution**:
-   The agent process is spawned with `cwd: "$HOME/.cache/notch-agent/worktrees/<sessionId>"`. All file reads, AST edits, package builds, and git commits occur inside this sandbox.
+   The agent process is spawned with `cwd: "$HOME/.cache/mochi/worktrees/<sessionId>"`. All file reads, AST edits, package builds, and git commits occur inside this sandbox.
 3. **Diff Synthesis**:
-   When the task completes, `NotchAgent` synthesizes a unified diff:
+   When the task completes, `Mochi` synthesizes a unified diff:
    ```bash
    git diff HEAD
    git status --porcelain
@@ -293,7 +293,7 @@ When multiple agents run in parallel (or when an agent runs in the background wh
    - **Apply**: The branch `agent/<sessionId>` is squash-merged or rebased onto the user's active branch.
    - **Discard**: The worktree and branch are pruned cleanly:
      ```bash
-     git worktree remove --force "$HOME/.cache/notch-agent/worktrees/<sessionId>"
+     git worktree remove --force "$HOME/.cache/mochi/worktrees/<sessionId>"
      git branch -D "agent/<sessionId>"
      ```
 
@@ -394,9 +394,9 @@ One of the central architectural choices in building an AI cockpit is selecting 
 
 ---
 
-### 4.3 The Tiered Multiplexing Architecture of NotchAgent
+### 4.3 The Tiered Multiplexing Architecture of Mochi
 
-Rather than choosing one protocol exclusively, `NotchAgent` implements a **Tiered Multiplexing Architecture** (`gateway/src/session/manager.ts`):
+Rather than choosing one protocol exclusively, `Mochi` implements a **Tiered Multiplexing Architecture** (`gateway/src/session/manager.ts`):
 
 ```
                                   Incoming User Prompt
@@ -438,7 +438,7 @@ Rather than choosing one protocol exclusively, `NotchAgent` implements a **Tiere
 
 A key UX frustration in existing AI tools is the dichotomy between "dumb" terminal windows and "black-box" chat interfaces. In chat mode, you cannot answer interactive CLI prompts; in terminal mode, you lose structured markdown, collapsible diffs, and mascot reactions.
 
-`NotchAgent` solves this via **Synchronized Dual-Mode State Multiplexing**:
+`Mochi` solves this via **Synchronized Dual-Mode State Multiplexing**:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -451,7 +451,7 @@ A key UX frustration in existing AI tools is the dichotomy between "dumb" termin
                                         │                               │
                                         ▼                               ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                        NotchAgent Gateway Session Multiplexer                          │
+│                        Mochi Gateway Session Multiplexer                          │
 │                                                                                        │
 │   ┌───────────────────────────┐                     ┌───────────────────────────────┐  │
 │   │   StreamJsonTransformer   │                     │        PtyMultiplexer         │  │
@@ -488,7 +488,7 @@ A key UX frustration in existing AI tools is the dichotomy between "dumb" termin
 
 ### 5.2 Background Daemon Lifecycle & Tray/Inbox Orchestration
 
-Because `NotchAgent` resides in the macOS menu bar / notch, the user will frequently collapse or hide the window while long-running agent tasks (e.g., refactoring 50 files, running full test suites) execute in the background.
+Because `Mochi` resides in the macOS menu bar / notch, the user will frequently collapse or hide the window while long-running agent tasks (e.g., refactoring 50 files, running full test suites) execute in the background.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────┐
@@ -528,7 +528,7 @@ Because `NotchAgent` resides in the macOS menu bar / notch, the user will freque
 
 #### Tray & Inbox Task Orchestration:
 When an agent reaches `WAITING_CONFIRM` while the Notch UI is collapsed:
-1. **macOS System Notification**: The gateway dispatches a notification via `NSUserNotificationCenter` / `UNUserNotificationCenter` stating: *"NotchAgent: Claude Code requires approval to run `git push origin main --force`"*.
+1. **macOS System Notification**: The gateway dispatches a notification via `NSUserNotificationCenter` / `UNUserNotificationCenter` stating: *"Mochi: Claude Code requires approval to run `git push origin main --force`"*.
 2. **Notch Ambient Indicator**: The hardware notch LED / mascot pulses amber (`#f59e0b`).
 3. **Actionable Inbox Cards**: Upon clicking the notification or opening the Notch `[▤ 托盘]` tab, the user is presented with a structured **Approval Card**:
    - Agent ID & Session Branch (`agent/session-42`)
@@ -545,7 +545,7 @@ When an agent reaches `WAITING_CONFIRM` while the Notch UI is collapsed:
 
 ### 6.1 On-Disk Storage Archeology Across Local CLI Agents
 
-Every local CLI agent maintains its own private telemetry, session logs, and conversation histories on macOS. To build `NotchAgent`'s signature **7x19 Activity Heatmap** (7 days of the week $\times$ 19 historical weeks = 133 days of activity), we reverse-engineered the storage directories and JSON schemas of all major local agents:
+Every local CLI agent maintains its own private telemetry, session logs, and conversation histories on macOS. To build `Mochi`'s signature **7x19 Activity Heatmap** (7 days of the week $\times$ 19 historical weeks = 133 days of activity), we reverse-engineered the storage directories and JSON schemas of all major local agents:
 
 ```
 ~ (User Home Directory)
@@ -585,7 +585,7 @@ Every local CLI agent maintains its own private telemetry, session logs, and con
    {
      "sessionId": "a8f3b4c1-...",
      "timestamp": 1731481234567,
-     "project": "roblox-notch-agent",
+     "project": "roblox-mochi",
      "prompt": "Implement ACP protocol adapter in gateway",
      "durationMs": 4521,
      "tokens": {
@@ -679,7 +679,7 @@ $$\mathcal{L}(C) = \begin{cases}
 
 ### 6.3 High-Performance Aggregator Implementation
 
-Reading hundreds of JSONL files synchronously on every request would block the Node.js event loop. `NotchAgent` implements an **Asynchronous Stream-Harvester with TTL Invalidation** (`gateway/src/telemetry/aggregator.ts`):
+Reading hundreds of JSONL files synchronously on every request would block the Node.js event loop. `Mochi` implements an **Asynchronous Stream-Harvester with TTL Invalidation** (`gateway/src/telemetry/aggregator.ts`):
 
 ```typescript
 export class LocalTelemetryAggregator {
@@ -715,7 +715,7 @@ export class LocalTelemetryAggregator {
 
 ---
 
-## 7. NotchAgent Gateway Production Architecture Blueprint
+## 7. Mochi Gateway Production Architecture Blueprint
 
 The complete backend harness is organized into clean, single-responsibility modules inside `gateway/src/`:
 
@@ -838,10 +838,10 @@ User (Notch UI)              Web Frontend                    Gateway (PtyMultipl
 
 ### 8.1 ACP Standard vs. Proprietary Headless Parsing
 - **Trade-off**: Developing against Anthropic's `stream-json` is fast and immediately unlocks Claude Code. However, Anthropic does not document `stream-json` as a stable frozen API; flags or JSON keys may change across minor releases.
-- **Strategic Decision**: Adopt the **Agent Client Protocol (ACP)** as `NotchAgent`'s foundational internal model (`shared/protocol.ts`). For agents supporting ACP natively (`opencode`), connect directly. For Claude Code and Codex, implement high-isolation adapter wrappers (`claudeAdapter.ts`, `codexAdapter.ts`) that translate proprietary NDJSON streams into normalized ACP-compatible events. This shields the frontend from upstream CLI changes.
+- **Strategic Decision**: Adopt the **Agent Client Protocol (ACP)** as `Mochi`'s foundational internal model (`shared/protocol.ts`). For agents supporting ACP natively (`opencode`), connect directly. For Claude Code and Codex, implement high-isolation adapter wrappers (`claudeAdapter.ts`, `codexAdapter.ts`) that translate proprietary NDJSON streams into normalized ACP-compatible events. This shields the frontend from upstream CLI changes.
 
 ### 8.2 Git Worktree Isolation vs. In-Place Editing
-- **Trade-off**: Git worktrees require temporary disk space in `~/.cache/` and require git repositories to function. If a user runs `NotchAgent` in a plain folder without Git, worktrees fail.
+- **Trade-off**: Git worktrees require temporary disk space in `~/.cache/` and require git repositories to function. If a user runs `Mochi` in a plain folder without Git, worktrees fail.
 - **Strategic Decision**: Implement a graceful fallback in `GitWorktreeManager.ts`. Before issuing `git worktree add`, test `git rev-parse --is-inside-work-tree`. If `false`, fallback transparently to in-place directory execution, while alerting the user that parallel branch isolation is disabled.
 
 ### 8.3 Daemon Decoupling vs. Monolithic Embedded Swift Process

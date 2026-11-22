@@ -10,16 +10,16 @@
 
 ## 1. Executive Summary & Repository Anatomy
 
-This audit provides a comprehensive static and runtime analysis of the repository. The project originated as a desktop resident macOS notch personal assistant named **NotchAgent**, featuring an embedded SVG/Canvas mascot (**Bloub**), a resident notch UI built with SwiftUI and AppKit, a local Mac automation toolchain (**MacControlKit** and **MacControlMCP**), and a custom TypeScript-based agent loop (`agent/`).
+This audit provides a comprehensive static and runtime analysis of the repository. The project originated as a desktop resident macOS notch personal assistant named **Mochi**, featuring an embedded SVG/Canvas mascot (**Bloub**), a resident notch UI built with SwiftUI and AppKit, a local Mac automation toolchain (**MacControlKit** and **MacControlMCP**), and a custom TypeScript-based agent loop (`agent/`).
 
 Recently, the codebase initiated an architectural pivot:
 1. **Retirement of Legacy Agent Loop**: The self-implemented `while(tool_calls)` LLM engine in `agent/` (49,000+ lines including bundles) has been deleted from the working tree. The project architecture is moving towards an **ACP (Agent Client Protocol) Gateway** pattern, delegating reasoning and tool orchestration to external coding CLIs (`codex`, `claude`, `cursor`, `gemini`, `opencode`, `copilot`, `pi`).
-2. **Current State of Desktop Shell**: The Swift frontend (`Sources/NotchAgent`) compiles cleanly with Swift 5.9 on macOS Sonoma (14.0) with zero external SPM package dependencies. All 44 unit tests (`NotchAgentTests` and `MacControlTests`) pass.
+2. **Current State of Desktop Shell**: The Swift frontend (`Sources/Mochi`) compiles cleanly with Swift 5.9 on macOS Sonoma (14.0) with zero external SPM package dependencies. All 44 unit tests (`MochiTests` and `MacControlTests`) pass.
 3. **Critical Runtime Blocker**: The backend process manager (`AgentProcessManager.swift`) was stubbed out during the transition. `AgentClient.swift` attempts to stream SSE events from `http://127.0.0.1:4096/api/chat`, but no daemon process is spawned or listening. The directory `gateway/` is currently empty. Furthermore, there is no WebSocket client or interactive PTY layer implemented in Swift.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        NotchAgent Architecture                         │
+│                        Mochi Architecture                         │
 └────────────────────────────────────────────────────────────────────────┘
                     ┌────────────────────────────┐
                     │      macOS Screen Top      │
@@ -73,8 +73,8 @@ Recently, the codebase initiated an architectural pivot:
   | :--- | :--- | :--- | :--- | :--- |
   | `MacControlKit` | Library | System Frameworks | `MacControlKit.a` / `.dylib` | Core OS automation, AX dumper, OCR, action executor |
   | `MacControlMCP` | ExecutableTarget | `MacControlKit` | `mac-control-mcp` | Standalone stdio MCP server exposing 10 tools |
-  | `NotchAgent` | ExecutableTarget | `MacControlKit` | `NotchAgent` (App binary) | Resident macOS notch desktop application |
-  | `NotchAgentTests`| TestTarget | `NotchAgent`, `MacControlKit` | `NotchAgentPackageTests` | 44 automated XCTest unit and regression tests |
+  | `Mochi` | ExecutableTarget | `MacControlKit` | `Mochi` (App binary) | Resident macOS notch desktop application |
+  | `MochiTests`| TestTarget | `Mochi`, `MacControlKit` | `MochiPackageTests` | 44 automated XCTest unit and regression tests |
 
 ### 2.2 Framework & System API Inventory
 1. **SwiftUI**: Declarative view graph, state management (`@ObservedObject`, `@Published`, `@State`, `@Binding`, `@FocusState`), matched geometry effects (`tabNamespace`), spring animations, and drag/drop handling.
@@ -105,25 +105,25 @@ Recently, the codebase initiated an architectural pivot:
 - **Window Positioning & Anchoring**:
   - `NotchWindow` initializes with `.borderless, .nonactivatingPanel, .utilityWindow`, `isFloatingPanel = true`, `level = .mainMenu + 3`, `.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle`.
   - Overrides `constrainFrameRect(_:to:)` to return the unconstrained frame, preventing AppKit from displacing the panel below the menu bar.
-  - Multi-monitor / Hardware Notch Detection ([NotchWindow.swift#L80-L94](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/NotchWindow.swift#L80-L94)):
+  - Multi-monitor / Hardware Notch Detection ([NotchWindow.swift#L80-L94](file:///Users/huchenrui/roblox/Sources/Mochi/UI/NotchWindow.swift#L80-L94)):
     - Searches `NSScreen.screens` for hardware notch via `safeAreaInsets.top > 0`.
     - Computes physical notch cutout width: `screen.frame.width - screen.auxiliaryTopLeftArea.width - screen.auxiliaryTopRightArea.width + 4`.
   - Self-Healing Repositioning:
     - Listens to `NSApplication.didChangeScreenParametersNotification`, `NSWorkspace.screensDidWakeNotification`, `didWakeNotification`, `sessionDidBecomeActiveNotification`, and `activeSpaceDidChangeNotification`.
     - Double-checks alignment after 300ms and 700ms delays to accommodate display hardware handshake latencies.
-- **Hit-Testing & Pass-Through Funnel** ([NotchHostingView.swift#L300-L338](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/NotchHostingView.swift#L300-L338)):
+- **Hit-Testing & Pass-Through Funnel** ([NotchHostingView.swift#L300-L338](file:///Users/huchenrui/roblox/Sources/Mochi/UI/NotchHostingView.swift#L300-L338)):
   - Outer hosting view frame is `700 x (860~1200)` anchored at screen top.
   - Transparent areas outside the visual notch shape return `nil` in `hitTest(_:)`, allowing underlying application windows and menu bar items to receive clicks with zero latency.
   - Drag Catch Zone: Expands hit-test sensitivity during drag-and-drop to 520pt width and 90pt depth when collapsed, or open width + 20pt when expanded.
 
 ### 2.4 Styling & Design System
 - **Color Tokens**:
-  - Mirrored from OpenCode Desktop theme `oc-2` dark ([OpenCodeTheme.swift](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/OpenCodeTheme.swift)):
+  - Mirrored from OpenCode Desktop theme `oc-2` dark ([OpenCodeTheme.swift](file:///Users/huchenrui/roblox/Sources/Mochi/UI/OpenCodeTheme.swift)):
     - Primary surface: `#000000` (Pure Black notch shell)
     - Raised containers: `#121213` (Composer background), `Color.white.opacity(0.05)` (Home & Tasks pane card)
     - Borders: `Color.white.opacity(0.08)` to `Color.white.opacity(0.12)`
     - Typography: `#EDEDED` (`textStrong`), `#A0A0A0` (`textBase`), `#707070` (`textWeak`)
-  - Attachment Capsules ([AttachmentCapsuleStyle.swift](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/AttachmentCapsuleStyle.swift)):
+  - Attachment Capsules ([AttachmentCapsuleStyle.swift](file:///Users/huchenrui/roblox/Sources/Mochi/UI/AttachmentCapsuleStyle.swift)):
     - Photos/Images: Soft Indigo (`#8C9EFA`)
     - Code Files: Emerald (`#59D19E`)
     - Docs: Coral (`#F57A7A`)
@@ -147,7 +147,7 @@ Recently, the codebase initiated an architectural pivot:
 ## 3. Component & State Architecture Map
 
 ```
-Sources/NotchAgent/UI/
+Sources/Mochi/UI/
 ├── NotchShape.swift              # Concave ear + convex bottom bezier path
 ├── NotchWindow.swift             # Floating NSPanel (level .mainMenu + 3)
 ├── NotchWindowManager.swift      # Multi-monitor positioning & hover/click lifecycle
@@ -168,7 +168,7 @@ Sources/NotchAgent/UI/
 ```
 
 ### 3.1 Notch Window Container & Geometry
-- **Geometry Path**: [NotchShape.swift](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/NotchShape.swift)
+- **Geometry Path**: [NotchShape.swift](file:///Users/huchenrui/roblox/Sources/Mochi/UI/NotchShape.swift)
   - `topCornerRadius`: `6.0` (collapsed) $\rightarrow$ `19.0` (expanded).
   - `bottomCornerRadius`: `14.0` (collapsed) $\rightarrow$ `24.0` (expanded).
   - Bezier Curve Flow:
@@ -187,10 +187,10 @@ Sources/NotchAgent/UI/
     - Base / Hub / Settings: `312.0` (`ComposerMetrics.stableOpenHeight`).
     - Thread / Chat: `460.0` (`ComposerMetrics.conversationDefaultHeight`).
     - Custom resize: Dynamic from `state.conversationCustomHeight` (clamped between `312.0` and `720.0`).
-  - Corner Resize Handle ([NotchView.swift#L899-L974](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/NotchView.swift#L899-L974)): Active only in `.thread` view; floats at bottom-right corner; double-click resets to default.
+  - Corner Resize Handle ([NotchView.swift#L899-L974](file:///Users/huchenrui/roblox/Sources/Mochi/UI/NotchView.swift#L899-L974)): Active only in `.thread` view; floats at bottom-right corner; double-click resets to default.
 
 ### 3.2 Top Island Navigation Pill
-- **File Reference**: [NotchView.swift#L5-L44](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/NotchView.swift#L5-L44), [NotchView.swift#L615-L690](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/NotchView.swift#L615-L690)
+- **File Reference**: [NotchView.swift#L5-L44](file:///Users/huchenrui/roblox/Sources/Mochi/UI/NotchView.swift#L5-L44), [NotchView.swift#L615-L690](file:///Users/huchenrui/roblox/Sources/Mochi/UI/NotchView.swift#L615-L690)
 - **Model**: `NotchTab` enum (`.chat`, `.tasks`, `.system`, `.files`).
 - **Visible Tabs**: `NotchTab.notchTabs = [.chat, .tasks, .files]`.
   - `.chat`: Label "主页", Icon `house.fill`.
@@ -206,8 +206,8 @@ Sources/NotchAgent/UI/
     - Gear button (`gearshape`): Toggles `state.showSettings`.
 
 ### 3.3 Mascot (Bloub) View & Runtime
-- **Swift Wrapper**: [BloubView.swift](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/BloubView.swift)
-- **Web Asset**: [Sources/NotchAgent/Resources/bloub/bloub.html](file:///Users/huchenrui/roblox/Sources/NotchAgent/Resources/bloub/bloub.html)
+- **Swift Wrapper**: [BloubView.swift](file:///Users/huchenrui/roblox/Sources/Mochi/UI/BloubView.swift)
+- **Web Asset**: [Sources/Mochi/Resources/bloub/bloub.html](file:///Users/huchenrui/roblox/Sources/Mochi/Resources/bloub/bloub.html)
 - **Lifecycle & Pooling**: `BloubWebViewPool` manages up to 3 `WKWebView` instances.
 - **State Machine**:
   - Swift state hook: `AgentState.shared.bloubState` and `AgentState.shared.bloubShape`.
@@ -224,7 +224,7 @@ Sources/NotchAgent/UI/
   - Throttled to 30 FPS (`CACurrentMediaTime() - lastPushAt < 1.0 / 30.0`) and delta threshold (`0.35°`).
 
 ### 3.4 Activity Heatmap View
-- **File Reference**: [ActivityHeatmapView.swift](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/ActivityHeatmapView.swift)
+- **File Reference**: [ActivityHeatmapView.swift](file:///Users/huchenrui/roblox/Sources/Mochi/UI/ActivityHeatmapView.swift)
 - **Grid Geometry**: 7 rows (Monday to Sunday) $\times$ 22 columns (weeks) = 154 cells.
 - **Data Hook**: `liveBoost` receives `state.chatMessages.count`; `onStatsChange` callback emits `ActivityStats`.
 - **Metrics Computed**:
@@ -233,7 +233,7 @@ Sources/NotchAgent/UI/
   - `currentStreak`: Consecutive active days backward from today.
   - `bestStreak`: Maximum streak achieved in the period.
   - `todayCount`, `weekCount`: Activity counts for today and past 7 days.
-- **CRITICAL GAP**: [ActivityHeatmapView.swift#L150-L180](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/ActivityHeatmapView.swift#L150-L180):
+- **CRITICAL GAP**: [ActivityHeatmapView.swift#L150-L180](file:///Users/huchenrui/roblox/Sources/Mochi/UI/ActivityHeatmapView.swift#L150-L180):
   The heatmap uses a deterministic pseudo-random Linear Congruential Generator (`seededCount`) based on calendar dates:
   ```swift
   var x = UInt64(y) &* 73856093 &+ UInt64(m) &* 19349663 &+ UInt64(d) &* 83492791
@@ -242,8 +242,8 @@ Sources/NotchAgent/UI/
   **It does not read or parse real telemetry from CLI logs** (`~/.claude`, `~/.codex`, etc.).
 
 ### 3.5 Composer Bar (OpenCodePromptBar)
-- **File Reference**: [OpenCodePromptBar.swift](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/OpenCodePromptBar.swift)
-- **Web Editor**: [NotchMultilineEditor.swift](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/NotchMultilineEditor.swift) wrapping [prompt-input.html](file:///Users/huchenrui/roblox/Sources/NotchAgent/Resources/opencode-ui/prompt-input.html).
+- **File Reference**: [OpenCodePromptBar.swift](file:///Users/huchenrui/roblox/Sources/Mochi/UI/OpenCodePromptBar.swift)
+- **Web Editor**: [NotchMultilineEditor.swift](file:///Users/huchenrui/roblox/Sources/Mochi/UI/NotchMultilineEditor.swift) wrapping [prompt-input.html](file:///Users/huchenrui/roblox/Sources/Mochi/Resources/opencode-ui/prompt-input.html).
 - **Adaptive Layout Transition**:
   - Single-line mode: Pill height 26pt, cornerRadius 20, inline trailing controls.
   - Multi-line mode: Height expands up to 6 lines (approx. 118pt), cornerRadius 16, controls drop into bottom toolbar.
@@ -264,7 +264,7 @@ Sources/NotchAgent/UI/
   | `notchInsertPill`| Swift $\rightarrow$ JS | `type`, `name`, `path` | Inserts rich pill node at caret position |
 
 ### 3.6 Agent Selector Dropdown & Provider Registry
-- **File Reference**: [OpenCodePromptBar.swift#L210-L284](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/OpenCodePromptBar.swift#L210-L284), [AppConfig.swift#L81-L89](file:///Users/huchenrui/roblox/Sources/NotchAgent/Config/AppConfig.swift#L81-L89)
+- **File Reference**: [OpenCodePromptBar.swift#L210-L284](file:///Users/huchenrui/roblox/Sources/Mochi/UI/OpenCodePromptBar.swift#L210-L284), [AppConfig.swift#L81-L89](file:///Users/huchenrui/roblox/Sources/Mochi/Config/AppConfig.swift#L81-L89)
 - **Provider Inventory**:
   ```swift
   AppConfig.builtinProviders = [
@@ -277,15 +277,15 @@ Sources/NotchAgent/UI/
       PromptModelOption(id: "pi", name: "Pi", tag: "Pi"),
   ]
   ```
-- **Binding**: `selectedModel` binds to `AgentState.shared.config.activeProviderId`. Selection persists immediately to `~/.config/notch-agent/config.json`.
+- **Binding**: `selectedModel` binds to `AgentState.shared.config.activeProviderId`. Selection persists immediately to `~/.config/mochi/config.json`.
 
 ### 3.7 Chat Transcript & Safety Confirmation
-- **Transcript**: [ChatTranscriptView.swift](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/ChatTranscriptView.swift)
+- **Transcript**: [ChatTranscriptView.swift](file:///Users/huchenrui/roblox/Sources/Mochi/UI/ChatTranscriptView.swift)
   - Auto-scrolls to bottom on message count or height changes.
   - Parses inline attachment capsule references (`[附件 1]`, `@1`).
   - Supports three roles: `user`, `assistant`, and `tool`.
   - Supports intermediate human status updates (`isNarration == true`).
-- **Safety Interception Gate**: [SafetyPromptView.swift](file:///Users/huchenrui/roblox/Sources/NotchAgent/UI/SafetyPromptView.swift)
+- **Safety Interception Gate**: [SafetyPromptView.swift](file:///Users/huchenrui/roblox/Sources/Mochi/UI/SafetyPromptView.swift)
   - Displayed whenever `state.currentSafetyPrompt != nil` (triggered by SSE event `needs_confirm`).
   - Shows warning badge, command to execute in monospace, and reason.
   - Buttons: "取消拦截" (reject) vs "授权并执行" (confirm $\rightarrow$ `POST /api/confirm`).
@@ -368,7 +368,7 @@ Changes not staged for commit:
    public func start() {
      guard !isRunning, !isStarting else { return }
      isStarting = true
-     print("🚀 NotchAgent running in pure frontend mode (legacy backend removed)")
+     print("🚀 Mochi running in pure frontend mode (legacy backend removed)")
      self.isRunning = false
      self.isStarting = false
    }
@@ -408,7 +408,7 @@ Changes not staged for commit:
 
 ## 6. Blueprint Recommendations & Migration Roadmap
 
-To transition NotchAgent into a premier **macOS Notch Multi-Agent Cockpit**, the work should be organized across the swarm tracks:
+To transition Mochi into a premier **macOS Notch Multi-Agent Cockpit**, the work should be organized across the swarm tracks:
 
 ### 1. Gateway Implementation (`gateway/` - Owned by `@daemon_engineer`)
 - Implement a lightweight, fast local daemon in TypeScript running on port `4096`.
@@ -424,7 +424,7 @@ To transition NotchAgent into a premier **macOS Notch Multi-Agent Cockpit**, the
   - Scans `~/.claude/projects/**/*.jsonl`, `~/.codex/sessions/`, `~/.gemini/` to calculate true 7x22 contribution matrices, streaks, and active day counts.
 - Inject `mac-control-mcp` into ACP agent sessions as an MCP server.
 
-### 2. Browser & Native UI Cockpit (`web/` & `Sources/NotchAgent` - Owned by `@frontend_engineer`)
+### 2. Browser & Native UI Cockpit (`web/` & `Sources/Mochi` - Owned by `@frontend_engineer`)
 - Build the web cockpit in `web/` using modern tooling, styled with the dark notch design language.
 - Implement the 3 primary states:
   - **State 0 (Idle Hub)**: Mascot (Bloub) + Real Activity Heatmap + OpenCode Composer Pill.

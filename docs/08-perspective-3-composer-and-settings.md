@@ -79,7 +79,7 @@ For modern **autonomous coding agents** (`Claude Code`, `Codex CLI`, `OpenCode`,
 
                                                 ▼
 ┌───────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                     MODERN AGENT COMPOSER & COCKPIT CONTROL PLANE (NOTCHAGENT)                    │
+│                     MODERN AGENT COMPOSER & COCKPIT CONTROL PLANE (MOCHI)                         │
 │                                                                                                   │
 │   ┌───────────────────────────────────────────────────────────────────────────────────────────┐   │
 │   │ [Plan ⇄ Act]  [🧠 Budget: 16k ▾]  [🌲 Branch: main ⇄ 🌿 Worktree]  [Agent: Claude Code ▾]   │   │
@@ -91,7 +91,7 @@ For modern **autonomous coding agents** (`Claude Code`, `Codex CLI`, `OpenCode`,
 └───────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The mission of `NotchAgent`'s **Perspective 3** is to design the definitive **Agent Composer & Settings System** specifically adapted to the spatial and physical ergonomics of the MacBook Notch. Anchored ambiently at the top of macOS displays, this control plane bridges two critical UX layers:
+The mission of `Mochi`'s **Perspective 3** is to design the definitive **Agent Composer & Settings System** specifically adapted to the spatial and physical ergonomics of the MacBook Notch. Anchored ambiently at the top of macOS displays, this control plane bridges two critical UX layers:
 1. **The Ephemeral Composer Pill**: A high-density, multi-modal command center containing single-keystroke execution mode toggles, dynamic reasoning budget sliders, branch/worktree isolation switches, rich `@` context and `/` slash autocomplete, real-time token/cost meters, and in-flight prompt queueing/steering.
 2. **The Comprehensive Settings Subsystem**: A robust, persistent configuration architecture covering multi-agent CLI auto-discovery and path overrides, asynchronous authentication probes, an ACP/MCP server registry with dynamic tool injection, a 3-tier safety permission matrix with regex command blocklists, and macOS Keychain-backed secret isolation.
 
@@ -125,7 +125,7 @@ Anthropic's `Claude Code` is a specialized terminal REPL designed for autonomous
   - `/terminal-setup` & `/bug`: PTY configuration and diagnostic reporting.
 - **Thinking / Reasoning Controls**: Exposes variable reasoning for Claude 3.7 Sonnet. Thinking is streamed in collapsible terminal accordions; users toggle verbose thought output via `-v` / `--verbose`.
 - **Permission & Safety Model**: Real-time interactive prompt before running bash commands or editing files (`[y/n/a]`). The `a` (always) switch creates ephemeral session approvals.
-- **Key Takeaway for NotchAgent**: First-class `/slash` commands are essential for operational triggers; human-in-the-loop permission prompts must preserve full command context.
+- **Key Takeaway for Mochi**: First-class `/slash` commands are essential for operational triggers; human-in-the-loop permission prompts must preserve full command context.
 
 ### 2.2 OpenCode (SST / ACP Standard)
 OpenCode is an open-source, terminal and client-agnostic coding agent built around the **Agent Client Protocol (ACP)** over stdio JSON-RPC 2.0.
@@ -133,7 +133,7 @@ OpenCode is an open-source, terminal and client-agnostic coding agent built arou
 - **Model & Agent Selection**: Provides dynamic model switching (`claude-3-7-sonnet`, `claude-3-5-sonnet`, `o3-mini`, `gpt-4o`) via ACP `session/new` configuration.
 - **Diff & Staging Workflow**: Rather than directly modifying the disk without user visibility, OpenCode reports structured diffs via ACP notifications, allowing the client to stage, review, or reject file edits.
 - **Tool Approval Mechanics**: Intercepts tool calls via ACP `session/request_permission`.
-- **Key Takeaway for NotchAgent**: Standardizing on ACP protocol primitives guarantees vendor independence, allowing NotchAgent to seamlessly control any ACP-compliant engine without rewriting client UI logic.
+- **Key Takeaway for Mochi**: Standardizing on ACP protocol primitives guarantees vendor independence, allowing Mochi to seamlessly control any ACP-compliant engine without rewriting client UI logic.
 
 ### 2.3 Zed (Zed AI, Assistant Panel & Slash Workflows)
 Zed represents the bleeding edge of high-performance native editor design (written in Rust with GPUI).
@@ -144,7 +144,7 @@ Zed represents the bleeding edge of high-performance native editor design (writt
   - `/terminal`: Injects the scrollback buffer of the integrated terminal.
 - **Inline Parameter Tuning**: Model picker dropdown allows per-thread overrides of temperature and max tokens.
 - **Split Prompt Generation vs Edit**: Zed separates "Conversational Assistant" from "Workflow Edits", ensuring prompt generation does not clobber user code buffers.
-- **Key Takeaway for NotchAgent**: Context referencing via `/` or `@` must auto-resolve local ASTs and terminal buffers instantly using fuzzy matching.
+- **Key Takeaway for Mochi**: Context referencing via `/` or `@` must auto-resolve local ASTs and terminal buffers instantly using fuzzy matching.
 
 ### 2.4 Cursor (Anysphere)
 Cursor is the benchmark for AI-native code editing ergonomics.
@@ -162,7 +162,7 @@ Cursor is the benchmark for AI-native code editing ergonomics.
 - **Execution Modes**: Toggle between **Normal** (produces reviewable diff cards) and **Agent Mode** (autonomously runs terminal commands, installs packages, and loops until tests pass).
 - **YOLO Mode**: A global toggle that bypasses command confirmation prompts for trusted environments.
 - **Checkpointing / Shadow Git**: Before running agent steps, Cursor creates shadow git checkpoints, allowing instant one-click rollback of all modified files.
-- **Key Takeaway for NotchAgent**: The `@` context mention system is the undisputed industry standard for prompt enrichment; checkpointing or git worktree isolation is mandatory to prevent repository corruption.
+- **Key Takeaway for Mochi**: The `@` context mention system is the undisputed industry standard for prompt enrichment; checkpointing or git worktree isolation is mandatory to prevent repository corruption.
 
 ### 2.5 Windsurf (Codeium)
 Windsurf introduces the "Cascade" composer and agentic flows.
@@ -170,7 +170,7 @@ Windsurf introduces the "Cascade" composer and agentic flows.
 - **Flows vs Supercomplete**: Separates lightweight next-token tab completion from deep, multi-step agentic flows.
 - **Dynamic Rules Ingestion (`.windsurfrules`)**: Automatically compiles project-specific architectural constraints and coding conventions into every prompt.
 - **Granular Sandboxing**: Terminal commands are categorized into read-only (`git status`, `ls`, `cat`) and mutating (`rm`, `git commit`, `npm install`), auto-approving the former while gating the latter.
-- **Key Takeaway for NotchAgent**: Rules must be automatically loaded hierarchically, and shell commands must be classified by risk tier to eliminate confirmation fatigue.
+- **Key Takeaway for Mochi**: Rules must be automatically loaded hierarchically, and shell commands must be classified by risk tier to eliminate confirmation fatigue.
 
 ### 2.6 Paradev / Superset
 Paradev is a high-density, multi-agent developer platform designed for parallel task execution.
@@ -180,14 +180,14 @@ Paradev is a high-density, multi-agent developer platform designed for parallel 
 - **Worktree Isolation per Task**: Every agent task automatically spins up an isolated `git worktree` (`agent/<task-id>`), preventing file write collisions with the developer's working directory.
 - **Live Token & Cost Ticker**: Displays real-time context token usage and estimated API cost per session.
 - **Subagent Sharded Queueing**: Allows queueing follow-up prompts into dedicated worker queues while the main agent executes.
-- **Key Takeaway for NotchAgent**: The *Plan vs Act* mode split and *Git Worktree Isolation* are essential architectural features for preventing destructive agent hallucination.
+- **Key Takeaway for Mochi**: The *Plan vs Act* mode split and *Git Worktree Isolation* are essential architectural features for preventing destructive agent hallucination.
 
 ### 2.7 Toad (batrachianai/toad)
 Toad is an open-source terminal/agent bridge optimized for speed and UNIX philosophy.
 - **Dual Stream Piping**: Directly pipes terminal stdout/stderr into the agent's input stream with zero manual copy-pasting.
 - **Fast Prompt Queueing**: Allows the developer to queue prompts while the agent is running; if the user presses `Ctrl+C`, it cleanly interrupts the current tool call and immediately pops the queued prompt with steer instructions.
 - **Ephemeral Env Injection**: Supports passing ephemeral environment variables for a single session execution without polluting system env.
-- **Key Takeaway for NotchAgent**: Prompt queueing and in-flight steering allow developers to guide running agents without killing the session.
+- **Key Takeaway for Mochi**: Prompt queueing and in-flight steering allow developers to guide running agents without killing the session.
 
 ---
 
@@ -195,7 +195,7 @@ Toad is an open-source terminal/agent bridge optimized for speed and UNIX philos
 
 The table below synthesizes the 7 benchmarks across 12 architectural dimensions:
 
-| Dimension | Claude Code | OpenCode | Zed | Cursor | Windsurf | Paradev | Toad | **NotchAgent (Target)** |
+| Dimension | Claude Code | OpenCode | Zed | Cursor | Windsurf | Paradev | Toad | **Mochi (Target)** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Primary Form Factor** | Terminal CLI | Terminal / ACP | Native IDE Panel | Editor Composer | Cascade Bar | Multi-Agent Web | Terminal Stream | **macOS Hardware Notch** |
 | **Execution Mode Split** | Single / Verbose | Single ACP Loop | Chat vs Edit | Normal vs Agent | Flow vs Chat | Architect vs Code | Shell vs Agent | **Plan vs Act / Architect** |
@@ -249,7 +249,7 @@ flowchart TD
 When prompted with a complex task (e.g. *"Refactor our auth middleware to support Passkeys"*), an agent operating in pure "Act" mode immediately starts rewriting files. If the agent makes a flawed architectural assumption at step 2, steps 3 through 10 compound the error, modifying 15 files with broken syntax and leaving the developer with a corrupted git working directory.
 
 #### The Architecture: Plan vs Act
-`NotchAgent` introduces a hardware-accessible execution mode switch directly on the Composer:
+`Mochi` introduces a hardware-accessible execution mode switch directly on the Composer:
 - **Plan Mode (Architect / Read-Only)**:
   - **Tool Sandbox**: Restricted to read-only tools: `file_read`, `grep_search`, `list_directory`, `code_symbols`, `git_status`, `git_diff`. All file write tools (`file_edit`, `file_write`) and mutating shell commands (`bash`, `git commit`) are **strictly blocked by the gateway**.
   - **Output Contract**: The agent produces a structured **Execution Plan**:
@@ -281,7 +281,7 @@ When prompted with a complex task (e.g. *"Refactor our auth middleware to suppor
 Modern frontier models (Anthropic Claude 3.7 Sonnet, OpenAI o1/o3-mini, Gemini 2.0 Flash Thinking) feature variable chain-of-thought (CoT) reasoning. Reasoning tokens are extremely powerful for discovering edge cases and multi-file dependencies, but they come at a steep cost in latency and token pricing.
 
 #### The Budget Spectrum
-NotchAgent establishes four discrete reasoning tiers:
+Mochi establishes four discrete reasoning tiers:
 1. **Off / Fast (`0k tokens`)**:
    - **Characteristics**: Instant response (< 1.5s), standard token pricing.
    - **Use Cases**: Syntax checks, formatting, writing boilerplate, single-line bug fixes, answering documentation questions.
@@ -317,7 +317,7 @@ When the developer shifts the reasoning pill in the Composer, the gateway maps t
 Most CLI agents run directly inside `process.cwd()`. If the user has uncommitted changes on their active git branch, a running agent that invokes `git checkout`, `git reset`, or writes partial code will permanently destroy the user's uncommitted work.
 
 #### The Solution: 1-Click Ephemeral Git Worktree
-NotchAgent's Composer provides a prominent branch/worktree toggle:
+Mochi's Composer provides a prominent branch/worktree toggle:
 - `🌲 Direct (main)`: Runs directly in current working copy (recommended only for quick queries or clean checkouts).
 - `🌿 Worktree (agent/<session-id>)`: Automatically isolates the agent in an ephemeral worktree branch.
 
@@ -346,7 +346,7 @@ NotchAgent's Composer provides a prominent branch/worktree toggle:
 
 ### 3.5 Dimension 4: High-Density Context Referencing (@-Mentions & /-Commands)
 
-Developers should never have to manually copy-paste terminal errors, file snippets, or git diffs into an agent prompt. NotchAgent integrates a native context mention engine triggered by typing `@` or `/`.
+Developers should never have to manually copy-paste terminal errors, file snippets, or git diffs into an agent prompt. Mochi integrates a native context mention engine triggered by typing `@` or `/`.
 
 #### Context References (`@`)
 - `@file:<path>[:<range>]`: Fuzzy searches workspace files. When selected, the gateway extracts the content and line range (e.g. `@src/auth.ts:25-60`).
@@ -374,7 +374,7 @@ The Composer displays this as a dynamic density gauge:
 `[ 42.5k / 200k (21%) · Est: ~$0.04 ]`
 
 #### Prompt Queueing & In-Flight Steering
-While an agent is executing a multi-tool loop (which can take 30 to 120 seconds), traditional interfaces completely disable the input bar. In NotchAgent, developers can type follow-up instructions at any time, using two distinct dispatch semantics:
+While an agent is executing a multi-tool loop (which can take 30 to 120 seconds), traditional interfaces completely disable the input bar. In Mochi, developers can type follow-up instructions at any time, using two distinct dispatch semantics:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -408,7 +408,7 @@ A critical architectural flaw in naive implementations is conflating **ephemeral
 │   Layer 1: Turn / Prompt Overrides (Ephemeral in Composer input memory)                          │
 │   Layer 2: Session-Level Switches (Persisted only in `ActiveSession` state; dies on close)        │
 │   Layer 3: Project / Workspace Overrides (Stored in `.notch/config.json` in repo root)           │
-│   Layer 4: Global Engine & System Settings (Stored in `~/.config/notch-agent/config.json`)        │
+│   Layer 4: Global Engine & System Settings (Stored in `~/.config/mochi/config.json`)        │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -437,7 +437,7 @@ A critical architectural flaw in naive implementations is conflating **ephemeral
 sequenceDiagram
     participant UI as Notch Composer (Frontend)
     participant SM as Session Manager (Gateway)
-    participant Global as Global Config (~/.config/notch-agent)
+    participant Global as Global Config (~/.config/mochi)
     participant Git as Git Worktree Engine
     participant Engine as CLI Agent Subprocess
 
@@ -462,7 +462,7 @@ sequenceDiagram
 
 ## 5. Comprehensive Settings System Architecture
 
-The settings architecture powers NotchAgent's multi-agent runtime. It is organized into four modular subsystems:
+The settings architecture powers Mochi's multi-agent runtime. It is organized into four modular subsystems:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -541,14 +541,14 @@ Users can specify custom paths and extra arguments in settings:
 ### 5.2 ACP & MCP Server Registry
 
 Modern agents interact with external capabilities via two complementary protocols:
-1. **Agent Client Protocol (ACP)**: Connects NotchAgent (the Client) to the reasoning agent engine (the Agent) via stdio JSON-RPC 2.0.
+1. **Agent Client Protocol (ACP)**: Connects Mochi (the Client) to the reasoning agent engine (the Agent) via stdio JSON-RPC 2.0.
 2. **Model Context Protocol (MCP)**: Connects the agent engine to tools, databases, and environments.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │ DUAL-PROTOCOL REGISTRY TOPOLOGY:                                                       │
 │                                                                                        │
-│   NotchAgent Gateway                                                                   │
+│   Mochi Gateway                                                                   │
 │       │                                                                                │
 │       ├─► [ACP Hub (stdio)] ──► External Coding Agent (OpenCode / Codex)              │
 │       │                              │                                                 │
@@ -588,7 +588,7 @@ When initializing an agent session:
 
 ### 5.3 Safety & Permission Rules Matrix
 
-To prevent disastrous accidental deletions, data leaks, or rogue agent commands, NotchAgent enforces a **3-Tier Permission Hierarchy**:
+To prevent disastrous accidental deletions, data leaks, or rogue agent commands, Mochi enforces a **3-Tier Permission Hierarchy**:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -637,7 +637,7 @@ export const DEFAULT_COMMAND_BLOCKLIST: RegExp[] = [
 
 #### Filesystem Jail Boundaries
 All file writes are strictly confined to:
-$$\text{Allowed Paths} = \{\text{Workspace Root}\} \cup \{\text{Worktrees Base Dir} \: (\sim/\text{.cache/notch-agent/worktrees/*})\}$$
+$$\text{Allowed Paths} = \{\text{Workspace Root}\} \cup \{\text{Worktrees Base Dir} \: (\sim/\text{.cache/mochi/worktrees/*})\}$$
 Any file path containing directory traversal attempts (`../../etc/passwd`) or referencing system roots (`/System`, `/usr`, `/Library`, `~/.ssh`) is rejected with a `PERMISSION_DENIED` error.
 
 ### 5.4 Environment Variable Hierarchy & macOS Keychain Secret Management
@@ -649,19 +649,19 @@ When launching an agent subprocess, the gateway calculates the merged environmen
 flowchart TD
     L1["Layer 1: Host System Base (process.env)"] --> L2["Layer 2: User Shell Profile (~/.zshrc, ~/.bashrc)"]
     L2 --> L3["Layer 3: Project Root (.env, .env.local)"]
-    L3 --> L4["Layer 4: Global Settings UI Overrides (~/.config/notch-agent/env.json)"]
+    L3 --> L4["Layer 4: Global Settings UI Overrides (~/.config/mochi/env.json)"]
     L4 --> L5["Layer 5: Ephemeral Composer Turn Overrides"]
 ```
 
 #### macOS Keychain Secret Storage
-Plaintext storage of API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) in JSON files is a severe security vulnerability. NotchAgent utilizes the native macOS Keychain via Apple's `Security.framework` (and the `security` CLI):
+Plaintext storage of API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) in JSON files is a severe security vulnerability. Mochi utilizes the native macOS Keychain via Apple's `Security.framework` (and the `security` CLI):
 
 ```bash
 # Writing a secret to Keychain:
-security add-generic-password -a "NotchAgent" -s "ANTHROPIC_API_KEY" -w "sk-ant-..." -U
+security add-generic-password -a "Mochi" -s "ANTHROPIC_API_KEY" -w "sk-ant-..." -U
 
 # Reading a secret at runtime:
-security find-generic-password -a "NotchAgent" -s "ANTHROPIC_API_KEY" -w
+security find-generic-password -a "Mochi" -s "ANTHROPIC_API_KEY" -w
 ```
 In the Settings UI, secret values are always masked (`sk-ant-••••••••••••3a9f`) with zero-leak protection in logging and SSE event streams.
 
@@ -743,7 +743,7 @@ Accessing Settings (`⌘,` or top-right gear icon) expands a Claude Design Syste
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ NOTCHAGENT SETTINGS DRAWER (Expanded 640px)                                            │
+│ MOCHI SETTINGS DRAWER (Expanded 640px)                                                 │
 │                                                                                        │
 │ [ ⚡ Engines ]  [ 🛠️ Tools & MCP ]  [ 🛡️ Security ]  [ 🔑 Secrets ]  [ 🎨 Mascot & UI ] │
 │ ────────────────────────────────────────────────────────────────────────────────────── │
@@ -1221,7 +1221,7 @@ export const ModernComposerPill: React.FC<ModernComposerPillProps> = ({
 
 ## 8. Engineering Implementation Roadmap & Verification Plan
 
-To smoothly integrate Perspective 3 into NotchAgent without destabilizing existing features, we define a 4-phase rollout plan:
+To smoothly integrate Perspective 3 into Mochi without destabilizing existing features, we define a 4-phase rollout plan:
 
 ```mermaid
 gantt
@@ -1245,7 +1245,7 @@ gantt
 ### Verification Criteria:
 1. **Plan vs Act Enforcement**: In Plan mode, any call to mutating tools (`file_write`, `bash`) by the agent must be intercepted by the gateway and rejected with `403 Plan Mode Mutation Disallowed`.
 2. **Git Worktree Cleanliness**: Executing a 10-step agent loop in `useWorktree: true` must leave the main repo's `git status` completely unchanged until the user explicitly clicks `[Merge]`.
-3. **Keychain Secret Storage**: Stored API keys must never appear in `~/.config/notch-agent/config.json`, SSE text streams, or terminal logs.
+3. **Keychain Secret Storage**: Stored API keys must never appear in `~/.config/mochi/config.json`, SSE text streams, or terminal logs.
 4. **Steering In-Flight**: Submitting a steer prompt (`⌘Enter`) while an agent is executing must cleanly redirect the next tool call without terminating session history.
 5. **Spatial Fluidity**: The expanded Composer Pill must not exceed 180px in height, maintaining smooth 60fps animations within the 640px Notch container.
 
