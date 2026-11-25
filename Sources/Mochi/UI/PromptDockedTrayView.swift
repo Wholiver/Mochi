@@ -583,6 +583,8 @@ public struct UnifiedAskApprovalCard: View {
             Text(title)
                 .font(OpenCodeTheme.Typography.uiSemibold)
                 .foregroundStyle(disabled ? Color.white.opacity(0.42) : Color.black)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 13)
                 .frame(height: 26)
                 .background(
@@ -591,6 +593,7 @@ public struct UnifiedAskApprovalCard: View {
                 )
         }
         .buttonStyle(.plain)
+        .fixedSize()
         .disabled(disabled)
     }
 
@@ -610,11 +613,14 @@ public struct UnifiedAskApprovalCard: View {
             Text(title)
                 .font(OpenCodeTheme.Typography.uiMedium)
                 .foregroundStyle(Color.white.opacity(0.78))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 12)
                 .frame(height: 26)
                 .background(Color.white.opacity(0.08), in: Capsule())
         }
         .buttonStyle(.plain)
+        .fixedSize()
     }
 
     private func submit(approved: Bool, optionId: String? = nil, answers: [String: Any]? = nil, feedback: String? = nil) {

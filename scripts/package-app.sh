@@ -24,6 +24,7 @@ mkdir -p "$RESOURCES_DIR/opencode-ui"
 mkdir -p "$RESOURCES_DIR/agent-icons"
 mkdir -p "$RESOURCES_DIR/terminal"
 mkdir -p "$RESOURCES_DIR/gateway"
+mkdir -p "$RESOURCES_DIR/node/bin"
 mkdir -p "$RESOURCES_DIR/skills"
 
 cp .build/release/Mochi "$MACOS_DIR/Mochi"
@@ -44,6 +45,39 @@ if [ -d "$RESOURCES_DIR/Mochi_Mochi.bundle" ]; then
 fi
 cp gateway/dist/index.cjs "$RESOURCES_DIR/gateway/index.cjs"
 cp -R gateway/node_modules "$RESOURCES_DIR/gateway/node_modules"
+
+resolve_node_bin() {
+  if [ -n "${NODE_BIN:-}" ] && [ -x "${NODE_BIN}" ]; then
+    echo "$NODE_BIN"
+    return 0
+  fi
+  if command -v node >/dev/null 2>&1; then
+    command -v node
+    return 0
+  fi
+  for candidate in "$HOME"/.nvm/versions/node/*/bin/node /opt/homebrew/bin/node /usr/local/bin/node; do
+    if [ -x "$candidate" ]; then
+      echo "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+BUNDLED_NODE_SRC="$(resolve_node_bin || true)"
+if [ -z "$BUNDLED_NODE_SRC" ]; then
+  echo "❌ Could not locate Node.js binary to bundle into $APP_NAME" >&2
+  exit 1
+fi
+if otool -L "$BUNDLED_NODE_SRC" | grep -qE '/opt/homebrew|/usr/local'; then
+  echo "⚠️ Warning: $BUNDLED_NODE_SRC links non-system dylibs; end-users without those libraries may fail to launch node." >&2
+fi
+echo "📦 Bundling slimmed Node.js from $BUNDLED_NODE_SRC..."
+cp "$BUNDLED_NODE_SRC" "$RESOURCES_DIR/node/bin/node"
+chmod +x "$RESOURCES_DIR/node/bin/node"
+strip -S "$RESOURCES_DIR/node/bin/node" 2>/dev/null || true
+codesign --force --sign - "$RESOURCES_DIR/node/bin/node" >/dev/null 2>&1 || true
+
 if [ -d skills ] && [ -n "$(ls -A skills 2>/dev/null)" ]; then
   cp -R skills/* "$RESOURCES_DIR/skills/"
 fi

@@ -94,7 +94,9 @@ public struct CompactNotchLayout: Equatable {
         if hasPhysicalNotch {
             twoRowWidth = maxWidenedWidth
         } else {
-            let buttonReserve: CGFloat = (message.primaryActionTitle != nil ? 68 : 0) + (message.secondaryActionTitle != nil ? 64 : 0)
+            let primaryReserve = message.primaryActionTitle.map { max(68, estimatedTextWidth($0) + 26) } ?? 0
+            let secondaryReserve = message.secondaryActionTitle.map { max(64, estimatedTextWidth($0) + 26) } ?? 0
+            let buttonReserve = primaryReserve + secondaryReserve
             twoRowWidth = min(maxWidenedWidth, max(320, textWidth + buttonReserve + 84))
         }
 
@@ -108,7 +110,7 @@ public struct CompactNotchLayout: Equatable {
     private static func estimatedTextWidth(_ text: String) -> CGFloat {
         var total: CGFloat = 0
         for scalar in text.unicodeScalars {
-            total += scalar.isASCII ? 7.0 : 12.0
+            total += scalar.isASCII ? 7.2 : 12.0
         }
         return total
     }
@@ -149,6 +151,7 @@ public struct NotchView: View {
     private static let tabSpring = Animation.spring(response: 0.30, dampingFraction: 0.86)
 
     @ObservedObject var state = AgentState.shared
+    @ObservedObject private var updateManager = AppUpdateManager.shared
     @State private var inputText: String = ""
     @State private var isDropTargeted: Bool = false
     @FocusState private var isInputFocused: Bool
@@ -175,6 +178,7 @@ public struct NotchView: View {
     @State private var homeRevealComposer: Bool = true
     @State private var particleBurstStart: Date? = nil
     @State private var onboardingPageIndex: Int = 0
+    @State private var isConfiguringAgentInOnboarding: Bool = false
 
     private var availableModels: [PromptModelOption] {
         state.availableModelOptions
@@ -243,7 +247,7 @@ public struct NotchView: View {
 
     /// Stable across tabs; in thread or terminal view user can drag resize; restores to default when leaving
     public var openHeight: CGFloat {
-        if state.showUserCenter || state.showExtensionCenter {
+        if state.showUserCenter || state.showExtensionCenter || state.showGeneralSettings || (state.showOnboarding && isConfiguringAgentInOnboarding) {
             return max(ComposerMetrics.conversationDefaultHeight, 420)
         }
         if selectedTab == .files {
@@ -431,7 +435,7 @@ public struct NotchView: View {
             syncSelectedModel(with: newModel)
         }
         .onChange(of: selectedTab) { newTab in
-            state.isTerminalActive = (newTab == .files && !state.showSettings && !state.showUserCenter && !state.showExtensionCenter)
+            state.isTerminalActive = (newTab == .files && !state.showSettings && !state.showUserCenter && !state.showExtensionCenter && !state.showGeneralSettings)
             if newTab == .tasks {
                 if state.chatPane == .thread,
                    let activeId = state.activeSessionId,
@@ -458,13 +462,16 @@ public struct NotchView: View {
             }
         }
         .onChange(of: state.showSettings) { show in
-            state.isTerminalActive = (selectedTab == .files && !show && !state.showUserCenter && !state.showExtensionCenter)
+            state.isTerminalActive = (selectedTab == .files && !show && !state.showUserCenter && !state.showExtensionCenter && !state.showGeneralSettings)
         }
         .onChange(of: state.showUserCenter) { show in
-            state.isTerminalActive = (selectedTab == .files && !state.showSettings && !show && !state.showExtensionCenter)
+            state.isTerminalActive = (selectedTab == .files && !state.showSettings && !show && !state.showExtensionCenter && !state.showGeneralSettings)
         }
         .onChange(of: state.showExtensionCenter) { show in
-            state.isTerminalActive = (selectedTab == .files && !state.showSettings && !state.showUserCenter && !show)
+            state.isTerminalActive = (selectedTab == .files && !state.showSettings && !state.showUserCenter && !show && !state.showGeneralSettings)
+        }
+        .onChange(of: state.showGeneralSettings) { show in
+            state.isTerminalActive = (selectedTab == .files && !state.showSettings && !state.showUserCenter && !state.showExtensionCenter && !show)
         }
         .onChange(of: state.config.workspacePath) { _ in
             Task {
@@ -486,6 +493,7 @@ public struct NotchView: View {
             if show {
                 state.showUserCenter = false
                 state.showExtensionCenter = false
+                state.showGeneralSettings = false
                 if state.conversationCustomHeight != nil {
                     state.conversationCustomHeight = nil
                 }
@@ -495,20 +503,26 @@ public struct NotchView: View {
             if open {
                 state.showUserCenter = false
                 state.showExtensionCenter = false
+                state.showGeneralSettings = false
             }
         }
         .onChange(of: state.isExpanded) { isExpanded in
             if isExpanded {
-                state.dismissNotchMessage()
-            } else if isInputFocused {
-                isInputFocused = false
+                state.dismissNotchMessage(markAsRead: true)
+            } else {
+                if isInputFocused {
+                    isInputFocused = false
+                }
+                updateManager.presentNotchPromptIfNeeded()
             }
         }
         .onAppear {
             state.compactNotchSize = CGSize(width: compactLayout.width, height: compactLayout.height)
+            state.compactNotchUsesExtraRow = compactLayout.usesExtraRow
         }
         .onChange(of: compactLayout) { newLayout in
             state.compactNotchSize = CGSize(width: newLayout.width, height: newLayout.height)
+            state.compactNotchUsesExtraRow = newLayout.usesExtraRow
         }
         .onChange(of: state.chatPane) { newPane in
             if newPane == .thread && selectedTab != .tasks {
@@ -532,6 +546,7 @@ public struct NotchView: View {
             state.showSettings = false
             state.showUserCenter = false
             state.showExtensionCenter = false
+            state.showGeneralSettings = false
             state.isExpanded = true
             selectedTab = .files
         }
@@ -591,7 +606,7 @@ public struct NotchView: View {
             }
 
             guard state.config.autoExpandOnHover,
-                  state.activeNotchMessage == nil else { return }
+                  !compactLayout.usesExtraRow else { return }
 
             // If a hover expand task is already in-flight, do not cancel it!
             // Allows natural mouse movements across the notch without resetting the 180ms delay.
@@ -605,7 +620,7 @@ public struct NotchView: View {
                 await MainActor.run {
                     self.hoverTask = nil
                     let cursorOnNotch = NotchWindowManager.shared.hostingView?.isPointInsideNotch(screenPoint: NSEvent.mouseLocation) ?? true
-                    if self.isHovering && !self.state.isExpanded && cursorOnNotch && self.state.activeNotchMessage == nil {
+                    if self.isHovering && !self.state.isExpanded && cursorOnNotch && !self.compactLayout.usesExtraRow {
                         withAnimation(Self.notchSpring) {
                             self.state.isExpanded = true
                         }
@@ -633,7 +648,7 @@ public struct NotchView: View {
                 await MainActor.run {
                     self.hoverTask = nil
                     let cursorOnNotch = NotchWindowManager.shared.hostingView?.isPointInsideNotch(screenPoint: NSEvent.mouseLocation) ?? false
-                    if !cursorOnNotch && !self.isHovering && !self.isHoveringCorner && !self.isDraggingCorner && !self.state.isDraggingNotchHeight && self.state.isExpanded && !self.state.showSettings && !self.state.showUserCenter && !self.state.showExtensionCenter && self.state.currentSafetyPrompt == nil && !self.state.isThinking && !self.isModelMenuOpen && !self.state.isOptionsMenuOpen && !self.state.isModelSubmenuOpen && !self.state.isAnyRightSubmenuOpen && !self.state.isInputActive && !self.state.isEditorFocused && !self.isCurrentlyInputting && self.selectedTab != .files {
+                    if !cursorOnNotch && !self.isHovering && !self.isHoveringCorner && !self.isDraggingCorner && !self.state.isDraggingNotchHeight && self.state.isExpanded && !self.state.showSettings && !self.state.showUserCenter && !self.state.showExtensionCenter && !self.state.showGeneralSettings && self.state.currentSafetyPrompt == nil && !self.state.isThinking && !self.isModelMenuOpen && !self.state.isOptionsMenuOpen && !self.state.isModelSubmenuOpen && !self.state.isAnyRightSubmenuOpen && !self.state.isInputActive && !self.state.isEditorFocused && !self.isCurrentlyInputting && self.selectedTab != .files {
                         withAnimation(Self.notchSpring) {
                             self.state.isExpanded = false
                         }
@@ -732,8 +747,10 @@ public struct NotchView: View {
                             .font(OpenCodeTheme.Typography.microSemibold)
                             .foregroundStyle(Color.white.opacity(compactStatusOpacity))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .tracking(0.2)
+                            .truncationMode(.tail)
+                            .allowsTightening(true)
+                            .minimumScaleFactor(0.75)
+                            .tracking(0.15)
                             .contentTransition(.opacity)
                             .animation(.easeInOut(duration: 0.22), value: compactStatusPhrase)
                             .transition(.opacity)
@@ -824,6 +841,9 @@ public struct NotchView: View {
     }
 
     private func symbolName(for message: NotchBannerMessage) -> String {
+        if let customIcon = message.icon, !customIcon.isEmpty {
+            return customIcon
+        }
         switch message.kind {
         case .confirm:
             return message.tone == .danger ? "exclamationmark.triangle.fill" : "exclamationmark.shield.fill"
@@ -859,6 +879,8 @@ public struct NotchView: View {
             Text(title)
                 .font(isPrimary ? OpenCodeTheme.Typography.microSemibold : OpenCodeTheme.Typography.micro)
                 .foregroundStyle(isPrimary ? Color.black : OpenCodeTheme.textStrong.opacity(0.85))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
                 .background(
@@ -938,16 +960,16 @@ public struct NotchView: View {
                 "待命中", "空闲着", "守着你", "在岗呢",
                 "听候差", "候着令", "醒着呢", "没跑路",
             ] : [
-                "Ready", "Standing by", "On duty", "Idle",
-                "Here", "Listening", "Awake", "Online",
+                "Ready", "Standby", "On duty", "Idle",
+                "Here", "Awake", "Online", "Active",
             ]
         case .thinking:
             return L10n.isChinese ? [
                 "在想招", "推演中", "理思路", "盘清楚",
                 "琢磨着", "脑子转", "捋头绪", "想明白",
             ] : [
-                "Thinking", "Planning", "Reasoning", "Mulling",
-                "Analyzing", "Sorting out", "Pondering", "Mapping",
+                "Thinking", "Planning", "Mulling", "Analyze",
+                "Sorting", "Pondering", "Mapping", "Focus",
             ]
         case .acting:
             var phrases = actingToolPhrases()
@@ -955,8 +977,8 @@ public struct NotchView: View {
                 "动手干", "推进中", "跑起来", "落地中",
                 "拧螺丝", "干活了", "忙活着", "往前赶",
             ] : [
-                "Working", "Building", "Running", "Executing",
-                "In progress", "Busy", "Shipping", "Moving",
+                "Working", "Building", "Running", "Busy",
+                "Shipping", "Moving", "Coding", "Acting",
             ])
             return uniqueKeepingOrder(phrases)
         case .confirm:
@@ -964,16 +986,16 @@ public struct NotchView: View {
                 "等授权", "求放行", "等你批", "卡权限",
                 "等点头", "待确认", "等一声", "等绿灯",
             ] : [
-                "Need approval", "Confirm?", "Waiting", "Your call",
-                "Permission?", "Hold on", "Review", "Approve?",
+                "Confirm?", "Waiting", "Approve?", "Review",
+                "Your call", "Check?", "Hold on", "Action",
             ]
         case .done:
             return L10n.isChinese ? [
                 "搞定了", "交卷了", "收工了", "弄妥了",
                 "成了哦", "完成啦", "交差了", "办妥了",
             ] : [
-                "All done", "Finished", "Wrapped up", "Complete",
-                "Done!", "Ready", "Shipped", "Sorted",
+                "All done", "Finished", "Complete", "Done!",
+                "Ready", "Shipped", "Sorted", "Wrapped",
             ]
         }
     }
@@ -984,31 +1006,31 @@ public struct NotchView: View {
         else { return [] }
 
         if name.contains("bash") || name.contains("shell") || name.contains("terminal") {
-            return L10n.isChinese ? ["敲命令", "跑脚本", "开终端"] : ["Running cmd", "Shell", "Terminal"]
+            return L10n.isChinese ? ["敲命令", "跑脚本", "开终端"] : ["Shell", "Terminal", "Command"]
         }
         if name.contains("search") || name.contains("grep") || name.contains("find") {
-            return L10n.isChinese ? ["翻资料", "搜线索", "定位中"] : ["Searching", "Scanning", "Locating"]
+            return L10n.isChinese ? ["翻资料", "搜线索", "定位中"] : ["Search", "Scanning", "Finding"]
         }
         if name.contains("web") || name.contains("fetch") || name.contains("http") || name.contains("browse") {
-            return L10n.isChinese ? ["上网查", "翻网页", "抓资讯"] : ["Browsing", "Fetching", "Web lookup"]
+            return L10n.isChinese ? ["上网查", "翻网页", "抓资讯"] : ["Browsing", "Fetching", "Web"]
         }
         if name.contains("write") || name.contains("edit") || name.contains("apply") || name.contains("patch") {
             return L10n.isChinese ? ["改文件", "落笔中", "改代码"] : ["Editing", "Patching", "Writing"]
         }
         if name.contains("read") || name.contains("file") || name.contains("cat") {
-            return L10n.isChinese ? ["读文件", "翻代码", "看内容"] : ["Reading", "Inspecting", "Checking"]
+            return L10n.isChinese ? ["读文件", "翻代码", "看内容"] : ["Reading", "Checking", "Inspect"]
         }
         if name.contains("mac") || name.contains("click") || name.contains("app") || name.contains("window") || name.contains("osa") {
-            return L10n.isChinese ? ["控桌面", "点界面", "操系统"] : ["Desktop", "Automating", "macOS"]
+            return L10n.isChinese ? ["控桌面", "点界面", "操系统"] : ["Desktop", "macOS", "Automate"]
         }
         if name.contains("memory") || name.contains("memo") || name.contains("note") {
-            return L10n.isChinese ? ["记一笔", "存记忆", "记下了"] : ["Noting", "Saving", "Remembering"]
+            return L10n.isChinese ? ["记一笔", "存记忆", "记下了"] : ["Noting", "Saving", "Memory"]
         }
         if name.contains("todo") || name.contains("task") {
-            return L10n.isChinese ? ["理待办", "排任务", "勾清单"] : ["Planning", "Tracking", "Checklist"]
+            return L10n.isChinese ? ["理待办", "排任务", "勾清单"] : ["Planning", "Tracking", "Tasks"]
         }
         if name.contains("git") || name.contains("commit") {
-            return L10n.isChinese ? ["动仓库", "对版本", "理提交"] : ["Git", "Versioning", "Committing"]
+            return L10n.isChinese ? ["动仓库", "对版本", "理提交"] : ["Git", "Commit", "Version"]
         }
         return []
     }
@@ -1025,22 +1047,36 @@ public struct NotchView: View {
                 startupLoadingView
                     .transition(.opacity)
             } else {
+                let hideHeaderForOnboarding = state.showOnboarding
+                    && !state.showUserCenter
+                    && !state.showExtensionCenter
+                    && !state.showGeneralSettings
                 islandHeader
-                    .opacity((state.showOnboarding || !homeRevealHeader) ? 0 : 1)
-                    .scaleEffect((state.showOnboarding || !homeRevealHeader) ? 0.94 : 1.0)
-                    .blur(radius: (state.showOnboarding || !homeRevealHeader) ? 6 : 0)
-                    .allowsHitTesting(!state.showOnboarding)
-                    .accessibilityHidden(state.showOnboarding)
+                    .opacity((hideHeaderForOnboarding || !homeRevealHeader) ? 0 : 1)
+                    .scaleEffect((hideHeaderForOnboarding || !homeRevealHeader) ? 0.94 : 1.0)
+                    .blur(radius: (hideHeaderForOnboarding || !homeRevealHeader) ? 6 : 0)
+                    .allowsHitTesting(!hideHeaderForOnboarding)
+                    .accessibilityHidden(hideHeaderForOnboarding)
 
                 ZStack(alignment: .top) {
                     if state.isDraggingFileOverNotch {
                         dragDropZone
                             .transition(.opacity)
+                    } else if state.showOnboarding && isConfiguringAgentInOnboarding {
+                        UserCenterView(onBackToOnboarding: {
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                isConfiguringAgentInOnboarding = false
+                            }
+                        })
+                        .transition(.opacity)
                     } else if state.showUserCenter {
                         UserCenterView()
                             .transition(.opacity)
                     } else if state.showExtensionCenter {
                         ExtensionCenterView()
+                            .transition(.opacity)
+                    } else if state.showGeneralSettings {
+                        GeneralSettingsView()
                             .transition(.opacity)
                     } else {
                         ZStack(alignment: .top) {
@@ -1060,7 +1096,9 @@ public struct NotchView: View {
                 .animation(.easeOut(duration: 0.18), value: state.showSettings)
                 .animation(.easeOut(duration: 0.18), value: state.showUserCenter)
                 .animation(.easeOut(duration: 0.18), value: state.showExtensionCenter)
+                .animation(.easeOut(duration: 0.18), value: state.showGeneralSettings)
                 .animation(.easeOut(duration: 0.18), value: state.isDraggingFileOverNotch)
+                .animation(.easeOut(duration: 0.18), value: isConfiguringAgentInOnboarding)
             }
         }
         .overlay {
@@ -1215,7 +1253,7 @@ public struct NotchView: View {
                 )
 
             HStack(spacing: 2) {
-                if !state.showUserCenter && !state.showExtensionCenter {
+                if !state.showUserCenter && !state.showExtensionCenter && !state.showGeneralSettings {
                     if selectedTab == .tasks {
                     if state.chatPane == .thread {
                         hoverIconButton(icon: "chevron.left", help: L10n.t("返回记录", "Back to History")) {
@@ -1248,12 +1286,18 @@ public struct NotchView: View {
                 }
                 }
 
-                hoverIconButton(icon: "bell.badge", help: L10n.t("刘海消息测试空间 (/demo-notch)", "Notch Message Playground (/demo-notch)")) {
-                    NotchMessagePlaygroundController.shared.show()
+                if let updateInfo = updateManager.availableUpdate {
+                    UpdateAvailableHeaderButton(info: updateInfo) {
+                        updateManager.openDownloadPage()
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
                 }
+
                 ExtensionCenterHeaderButton()
                 UserCenterHeaderButton()
+                GeneralSettingsHeaderButton()
             }
+            .animation(.easeOut(duration: 0.2), value: updateManager.availableUpdate?.latestVersion)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .layoutPriority(1)
         }
@@ -1263,7 +1307,7 @@ public struct NotchView: View {
     private var tabCapsule: some View {
         HStack(spacing: 0) {
             ForEach(NotchTab.notchTabs) { tab in
-                let isTabActive = !state.showUserCenter && !state.showExtensionCenter && selectedTab == tab
+                let isTabActive = !state.showUserCenter && !state.showExtensionCenter && !state.showGeneralSettings && selectedTab == tab
                 Button {
                     // Opacity / pill only — do not animate shell height on tab change.
                     withAnimation(Self.tabSpring) {
@@ -1276,6 +1320,9 @@ public struct NotchView: View {
                         }
                         if state.showExtensionCenter {
                             state.showExtensionCenter = false
+                        }
+                        if state.showGeneralSettings {
+                            state.showGeneralSettings = false
                         }
                     }
                 } label: {
@@ -1431,7 +1478,15 @@ public struct NotchView: View {
             if state.showOnboarding {
                 OnboardingGuideView(
                     hotkey: state.config.globalHotkey,
-                    currentIndex: $onboardingPageIndex
+                    currentIndex: $onboardingPageIndex,
+                    onConfigureAgent: { agentId in
+                        if !agentId.isEmpty {
+                            state.userCenterSelectedAgentId = agentId
+                        }
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            isConfiguringAgentInOnboarding = true
+                        }
+                    }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .transition(.opacity)
@@ -1497,6 +1552,7 @@ public struct NotchView: View {
         particleBurstStart = Date()
 
         withAnimation(.easeOut(duration: 0.18)) {
+            isConfiguringAgentInOnboarding = false
             state.completeOnboarding()
             selectedTab = .chat
         }
@@ -1909,14 +1965,6 @@ public struct NotchView: View {
         state.removeAttachedFile(url)
     }
 
-    private func prepareDemoPreview() {
-        inputText = ""
-        isModelMenuOpen = false
-        hoverTask?.cancel()
-        hoverTask = nil
-        NotchWindowManager.shared.cancelPendingAutoCollapse()
-    }
-
     private func submitInput() {
         let rawBody = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         let missingSlashTokens = state.attachedSlashTokens
@@ -1926,57 +1974,6 @@ public struct NotchView: View {
         let text = [missingSlashTokens, rawBody].filter { !$0.isEmpty }.joined(separator: " ")
         let files = state.attachedFiles
         guard !text.isEmpty || !files.isEmpty else { return }
-
-        // Local zero-token UI preview triggers
-        if files.isEmpty {
-            switch text.lowercased() {
-            case "/demo":
-                prepareDemoPreview()
-                withAnimation(Self.tabSpring) {
-                    MockPreviewSeeder.seedFullShowcase()
-                    selectedTab = .tasks
-                    state.isExpanded = true
-                }
-                return
-            case "/demo-ask":
-                prepareDemoPreview()
-                withAnimation(Self.tabSpring) {
-                    MockPreviewSeeder.triggerAskMock(fromSubagent: true)
-                    selectedTab = .tasks
-                    state.isExpanded = true
-                }
-                return
-            case "/demo-perm":
-                prepareDemoPreview()
-                withAnimation(Self.tabSpring) {
-                    MockPreviewSeeder.triggerPermissionMock(fromSubagent: true)
-                    selectedTab = .tasks
-                    state.isExpanded = true
-                }
-                return
-            case "/demo-plan":
-                prepareDemoPreview()
-                withAnimation(Self.tabSpring) {
-                    MockPreviewSeeder.triggerPlanApprovalMock()
-                    selectedTab = .tasks
-                    state.isExpanded = true
-                }
-                return
-            case "/demo-clear":
-                inputText = ""
-                isModelMenuOpen = false
-                MockPreviewSeeder.clearDemoState()
-                NotchMessagePlaygroundController.shared.close()
-                return
-            case "/demo-notch":
-                inputText = ""
-                isModelMenuOpen = false
-                NotchMessagePlaygroundController.shared.show()
-                return
-            default:
-                break
-            }
-        }
 
         let modelId = selectedModel.id.isEmpty || selectedModel.id == "default" ? state.config.activeProviderId : selectedModel.id
         // Home / hub always starts a brand-new conversation; thread continues the current one.
@@ -2108,6 +2105,32 @@ private struct LiveRowShimmer: View {
                 phase = 1.2
             }
         }
+    }
+}
+
+/// Blue circular header button shown to the left of ExtensionCenterHeaderButton when an update is available.
+private struct UpdateAvailableHeaderButton: View {
+    let info: AppUpdateInfo
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(Color(red: 0.52, green: 0.72, blue: 1.0))
+                    .frame(width: 15, height: 15)
+                Image(systemName: "arrow.down")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(Color.black)
+            }
+            .frame(width: 30, height: 30)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.t(
+            "发现新版本 v\(info.latestVersion)（当前 v\(info.currentVersion)），点击更新",
+            "New version v\(info.latestVersion) available (current v\(info.currentVersion)) — click to update"
+        ))
     }
 }
 

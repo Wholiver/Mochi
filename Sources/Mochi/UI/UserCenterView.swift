@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Compact, pitch-black native User Center proportioned to the 26pt/11pt capsule scale.
 struct UserCenterView: View {
+    var onBackToOnboarding: (() -> Void)? = nil
     /// Fixed config-row height (matches AnchoredSelectCapsule 28 + vertical rhythm).
     private static let configRowHeight: CGFloat = 42
     /// Soft edge fade height (ChatTranscript-style). Clear spacers match this so extremes stay readable.
@@ -47,7 +48,6 @@ struct UserCenterView: View {
         get { state.userCenterInstallStageByAgent }
         nonmutating set { state.userCenterInstallStageByAgent = newValue }
     }
-    @State private var installTasksByAgent: [String: Task<Void, Never>] = [:]
     @State private var selectedProviderId: String? = nil
     @State private var draftProviderId: String = ""
     @State private var draftApiType: String = ""
@@ -76,7 +76,7 @@ struct UserCenterView: View {
     @State private var isTestingProvider: Bool = false
     @State private var providerTestResult: (ok: Bool, message: String)? = nil
 
-    fileprivate struct UserCenterHelpTipState: Equatable {
+    struct UserCenterHelpTipState: Equatable {
         let text: String
         let anchorRect: CGRect
     }
@@ -201,12 +201,12 @@ struct UserCenterView: View {
             syncSelectionIfNeeded(preferActive: true)
             loadDraft(from: selectedBinding)
         }
-        .task(id: "\(state.showUserCenter)-\(state.isExpanded)") {
-            guard state.showUserCenter && state.isExpanded else { return }
+        .task(id: "\(state.showUserCenter)-\(onBackToOnboarding != nil)-\(state.isExpanded)") {
+            guard (state.showUserCenter || onBackToOnboarding != nil) && state.isExpanded else { return }
             _ = await AgentClient.shared.refreshAccountCenter(force: false, silent: true)
-            while !Task.isCancelled && state.showUserCenter && state.isExpanded {
+            while !Task.isCancelled && (state.showUserCenter || onBackToOnboarding != nil) && state.isExpanded {
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
-                if Task.isCancelled || !state.showUserCenter || !state.isExpanded { break }
+                if Task.isCancelled || (!state.showUserCenter && onBackToOnboarding == nil) || !state.isExpanded { break }
                 _ = await AgentClient.shared.refreshAccountCenter(force: false, silent: true)
             }
         }
@@ -334,6 +334,28 @@ struct UserCenterView: View {
                 .opacity((saveMessage?.isEmpty == false) ? 1 : 0)
 
             HStack(spacing: 10) {
+                if let onBackToOnboarding {
+                    Button {
+                        onBackToOnboarding()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(L10n.t("返回引导", "Back"))
+                                .font(OpenCodeTheme.Typography.uiMedium)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .foregroundStyle(Color.white.opacity(0.84))
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                    .help(L10n.t("返回新用户引导", "Back to onboarding guide"))
+                }
+
                 if !isActive && binding.isAvailable {
                     Button {
                         Task { await saveConfig(for: binding, setActive: true) }
@@ -506,11 +528,14 @@ struct UserCenterView: View {
                         .font(.system(size: 11))
                     Text(L10n.t("使用中", "Active"))
                         .font(OpenCodeTheme.Typography.uiMedium)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .foregroundStyle(Color(red: 0.45, green: 0.84, blue: 0.56))
                 .padding(.horizontal, 10)
                 .frame(height: 28)
                 .background(Color(red: 0.45, green: 0.84, blue: 0.56).opacity(0.12), in: Capsule())
+                .fixedSize()
             } else if binding.isAvailable {
                 Button {
                     Task { await saveConfig(for: binding, setActive: true) }
@@ -518,6 +543,7 @@ struct UserCenterView: View {
                     userCenterActionCapsule(title: L10n.t("设为当前", "Set Active"))
                 }
                 .buttonStyle(.plain)
+                .fixedSize()
                 .disabled(isSaving)
             } else if let progress = installProgressByAgent[AppConfig.normalizeProviderId(binding.agentId)] {
                 HStack(spacing: 6) {
@@ -539,6 +565,7 @@ struct UserCenterView: View {
                 .padding(.horizontal, 10)
                 .frame(height: 28)
                 .background(Color.white.opacity(0.08), in: Capsule())
+                .fixedSize()
             } else {
                 Button {
                     triggerInstall(for: binding)
@@ -548,6 +575,8 @@ struct UserCenterView: View {
                             .font(.system(size: 11))
                         Text(L10n.t("一键下载", "Install"))
                             .font(OpenCodeTheme.Typography.uiMedium)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundStyle(OpenCodeTheme.textStrong)
                     .padding(.horizontal, 10)
@@ -555,6 +584,7 @@ struct UserCenterView: View {
                     .background(Color.white.opacity(0.11), in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .fixedSize()
                 .disabled(isSaving)
                 .help(L10n.t("在后台下载并安装 \(binding.agentName) CLI", "Download and install \(binding.agentName) CLI in background"))
             }
@@ -1025,8 +1055,6 @@ struct UserCenterView: View {
                     }
                 }
 
-                generalLanguageSection
-
                 if !binding.isAvailable {
                     let normId = AppConfig.normalizeProviderId(binding.agentId)
                     HStack(spacing: 8) {
@@ -1125,98 +1153,11 @@ struct UserCenterView: View {
     }
 
     private func triggerInstall(for binding: AgentAccountBindingInfo) {
-        let normId = AppConfig.normalizeProviderId(binding.agentId)
-        installTasksByAgent[normId]?.cancel()
-        installTasksByAgent[normId] = Task {
-            await startInstall(for: binding)
-        }
+        state.startAgentInstall(agentId: binding.agentId, agentName: binding.agentName)
     }
 
     private func cancelInstall(for binding: AgentAccountBindingInfo) {
-        let normId = AppConfig.normalizeProviderId(binding.agentId)
-        installTasksByAgent[normId]?.cancel()
-        installTasksByAgent.removeValue(forKey: normId)
-        installProgressByAgent.removeValue(forKey: normId)
-        installStageByAgent.removeValue(forKey: normId)
-        Task {
-            let res = await AgentClient.shared.performAccountAction(
-                agentId: binding.agentId,
-                action: "cancel_install"
-            )
-            await MainActor.run {
-                saveMessage = res.message ?? L10n.t("已中断安装", "Installation cancelled")
-            }
-        }
-    }
-
-    private func startInstall(for binding: AgentAccountBindingInfo) async {
-        let normId = AppConfig.normalizeProviderId(binding.agentId)
-        await MainActor.run {
-            installProgressByAgent[normId] = 0.08
-            installStageByAgent[normId] = L10n.t("准备下载…", "Preparing download…")
-            saveMessage = nil
-        }
-        let startResult = await AgentClient.shared.performAccountAction(
-            agentId: binding.agentId,
-            action: "install"
-        )
-        if !startResult.ok {
-            await MainActor.run {
-                installProgressByAgent.removeValue(forKey: normId)
-                installStageByAgent.removeValue(forKey: normId)
-                saveMessage = startResult.message ?? L10n.t("启动安装失败", "Failed to start installation")
-            }
-            return
-        }
-
-        // Poll gateway install-status until done or error (cap ~180s)
-        for _ in 0..<450 {
-            if Task.isCancelled { return }
-            try? await Task.sleep(nanoseconds: 400_000_000)
-            if Task.isCancelled { return }
-            let st = await AgentClient.shared.fetchInstallStatus(agentId: binding.agentId)
-            if Task.isCancelled { return }
-            if st.status == "installing" {
-                await MainActor.run {
-                    withAnimation(.easeOut(duration: 0.25)) {
-                        installProgressByAgent[normId] = max(0.08, st.progress)
-                    }
-                    if !st.stage.isEmpty {
-                        installStageByAgent[normId] = st.stage
-                    }
-                }
-            } else if st.status == "done" {
-                await MainActor.run {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        installProgressByAgent[normId] = 1.0
-                        installStageByAgent[normId] = L10n.t("安装完成", "Installed")
-                    }
-                }
-                _ = await AgentClient.shared.refreshDiscoveredAgents(force: true)
-                _ = await AgentClient.shared.refreshAccountCenter(force: true)
-                await MainActor.run {
-                    installProgressByAgent.removeValue(forKey: normId)
-                    installStageByAgent.removeValue(forKey: normId)
-                    saveMessage = st.message ?? L10n.t("\(binding.agentName) 安装完成", "\(binding.agentName) installed")
-                }
-                return
-            } else if st.status == "error" {
-                await MainActor.run {
-                    installProgressByAgent.removeValue(forKey: normId)
-                    installStageByAgent.removeValue(forKey: normId)
-                    saveMessage = st.message ?? L10n.t("\(binding.agentName) 安装失败", "\(binding.agentName) installation failed")
-                }
-                return
-            } else {
-                // idle
-                break
-            }
-        }
-
-        await MainActor.run {
-            installProgressByAgent.removeValue(forKey: normId)
-            installStageByAgent.removeValue(forKey: normId)
-        }
+        state.cancelAgentInstall(agentId: binding.agentId)
     }
 
     private func resetToOfficial(for binding: AgentAccountBindingInfo) async {
@@ -2029,7 +1970,7 @@ struct UserCenterView: View {
                         .font(OpenCodeTheme.Typography.mono)
                         .foregroundStyle(OpenCodeTheme.textStrong)
                         .padding(.horizontal, 10)
-                        .frame(width: 150, height: 28)
+                        .frame(width: 174, height: 28)
                         .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 } else {
                     AnchoredSelectCapsule(
@@ -2203,46 +2144,6 @@ struct UserCenterView: View {
             return "eye.slash"
         default:
             return "slider.horizontal.3"
-        }
-    }
-
-    private var generalLanguageSection: some View {
-        let currentLang = AppLanguage.from(state.config.appLanguage)
-        let pickerId = "app:language"
-        return sectionCard(title: L10n.t("通用", "General")) {
-            HStack(spacing: 10) {
-                settingLabel(
-                    L10n.t("界面语言", "Language"),
-                    help: L10n.t("切换 Mochi 界面显示语言（支持跟随系统、简体中文与英文）", "Switch Mochi UI display language (Follow System, Simplified Chinese, or English)")
-                )
-                Spacer(minLength: 8)
-                AnchoredSelectCapsule(
-                    pickerId: pickerId,
-                    label: currentLang.displayName,
-                    isOpen: activePicker?.id == pickerId
-                ) { anchorRect in
-                    if activePicker?.id == pickerId {
-                        withAnimation(.easeOut(duration: 0.14)) { activePicker = nil }
-                        return
-                    }
-                    let options = AppLanguage.allCases.map { lang in
-                        AgentModeOption(id: lang.rawValue, label: lang.displayName)
-                    }
-                    withAnimation(.easeOut(duration: 0.14)) {
-                        activePicker = UserCenterPickerState(
-                            id: pickerId,
-                            anchorRect: anchorRect,
-                            options: options,
-                            selectedId: currentLang.rawValue,
-                            iconForId: { _ in "globe" },
-                            onSelect: { option in
-                                state.setAppLanguage(AppLanguage.from(option.id))
-                            }
-                        )
-                    }
-                }
-            }
-            .frame(height: Self.configRowHeight)
         }
     }
 
@@ -2486,7 +2387,7 @@ struct UserCenterView: View {
     }
 }
 
-private struct InfoHelpBadgeView: View {
+struct InfoHelpBadgeView: View {
     let text: String
     @Binding var activeHelpTip: UserCenterView.UserCenterHelpTipState?
     @State private var frameInSpace: CGRect = .zero
@@ -2559,7 +2460,7 @@ private func userCenterActionCapsule(
 }
 
 /// Capsule selector aligned with the composer bar scale (28pt height, 12pt medium).
-private struct AnchoredSelectCapsule: View {
+struct AnchoredSelectCapsule: View {
     let pickerId: String
     let label: String
     let isOpen: Bool
@@ -2604,7 +2505,7 @@ private struct AnchoredSelectCapsule: View {
 }
 
 /// Compact circular progress ring for in-app CLI download & installation.
-private struct CircularInstallProgressRing: View {
+struct CircularInstallProgressRing: View {
     let progress: Double
 
     var body: some View {

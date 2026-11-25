@@ -174,6 +174,8 @@ struct ExtensionCenterView: View {
                         .font(.system(size: 9.5, weight: .semibold))
                     Text(showCustomForm ? L10n.t("收起", "Collapse") : L10n.t("自定义", "Custom"))
                         .font(OpenCodeTheme.Typography.uiMedium)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .foregroundStyle(showCustomForm ? OpenCodeTheme.textStrong : Color.white.opacity(0.82))
                 .padding(.horizontal, 10)
@@ -184,6 +186,7 @@ struct ExtensionCenterView: View {
                 )
             }
             .buttonStyle(.plain)
+            .fixedSize()
         }
     }
 
@@ -231,6 +234,8 @@ struct ExtensionCenterView: View {
             Text(label)
                 .font(OpenCodeTheme.Typography.micro)
                 .foregroundStyle(active ? OpenCodeTheme.textStrong : Color.white.opacity(0.45))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 8)
                 .frame(height: 22)
                 .background(
@@ -509,6 +514,7 @@ struct ExtensionManagerView: View {
                     .frame(width: 5.5, height: 5.5)
                 Text(L10n.t("已安装", "Installed"))
                     .font(OpenCodeTheme.Typography.uiMedium)
+                    .lineLimit(1)
                 if count > 0 {
                     Text("\(count)")
                         .font(OpenCodeTheme.Typography.micro)
@@ -672,6 +678,8 @@ struct ExtensionManagerView: View {
                             .font(.system(size: 9, weight: .semibold))
                         Text(L10n.t("已安装", "Installed"))
                             .font(OpenCodeTheme.Typography.micro)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundStyle(Color(red: 0.45, green: 0.84, blue: 0.56))
                     .padding(.horizontal, 9)
@@ -688,6 +696,8 @@ struct ExtensionManagerView: View {
                             Text(L10n.t("安装", "Install"))
                                 .font(OpenCodeTheme.Typography.microSemibold)
                                 .foregroundStyle(OpenCodeTheme.textStrong)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 10)
                                 .frame(height: 24)
                                 .background(
@@ -793,6 +803,8 @@ struct ExtensionManagerView: View {
                             Text(L10n.t("卸载", "Uninstall"))
                                 .font(OpenCodeTheme.Typography.micro)
                                 .foregroundStyle(Color(red: 0.95, green: 0.45, blue: 0.42))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 9)
                                 .frame(height: 24)
                                 .background(
@@ -807,6 +819,8 @@ struct ExtensionManagerView: View {
                     Text(L10n.t("内置", "Built-in"))
                         .font(OpenCodeTheme.Typography.micro)
                         .foregroundStyle(Color.white.opacity(0.42))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 8)
                         .frame(height: 24)
                         .background(Color.white.opacity(0.06), in: Capsule())
@@ -1130,7 +1144,9 @@ struct ExtensionManagerView: View {
             Text(label)
                 .font(OpenCodeTheme.Typography.ui)
                 .foregroundStyle(Color.white.opacity(0.55))
-                .frame(width: 82, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(width: 106, alignment: .leading)
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(OpenCodeTheme.Typography.monoCompact)

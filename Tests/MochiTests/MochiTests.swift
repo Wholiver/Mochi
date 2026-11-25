@@ -799,6 +799,30 @@ final class MochiTests: XCTestCase {
 
         state.dismissNotchMessage()
         XCTAssertNil(state.activeNotchMessage)
+
+        // 5. Single-row messages allow hover expand; expanding auto-dismisses and marks as read
+        var markedAsRead = false
+        let singleRowReadableMsg = NotchBannerMessage(
+            kind: .info,
+            tone: .neutral,
+            badge: "更新",
+            text: "发现新版本 v2.1.0",
+            onDismissAsRead: { markedAsRead = true }
+        )
+        state.presentNotchMessage(singleRowReadableMsg)
+        XCTAssertFalse(state.isBlockingHoverExpandForNotchMessage)
+
+        state.isExpanded = true
+        XCTAssertNil(state.activeNotchMessage)
+        XCTAssertTrue(markedAsRead)
+
+        // 6. Action (two-row) messages block hover expand until dismissed
+        state.isExpanded = false
+        state.presentNotchMessage(actionMsg)
+        XCTAssertTrue(state.isBlockingHoverExpandForNotchMessage)
+        state.dismissNotchMessage()
+        XCTAssertFalse(state.isBlockingHoverExpandForNotchMessage)
+
         state.isExpanded = prevExpanded
     }
 
@@ -1026,6 +1050,106 @@ final class MochiTests: XCTestCase {
         state.completeOnboarding()
         XCTAssertFalse(state.showOnboarding)
         XCTAssertTrue(state.config.hasCompletedOnboarding)
+    }
+
+    @MainActor
+    func testAppLifecycleRelaunchScriptBuilder() {
+        let appScript = AppLifecycleManager.buildRelaunchShellScript(
+            waitingForPid: 4242,
+            bundleURL: URL(fileURLWithPath: "/Applications/Mochi.app"),
+            executableURL: URL(fileURLWithPath: "/Applications/Mochi.app/Contents/MacOS/Mochi")
+        )
+        XCTAssertNotNil(appScript)
+        XCTAssertTrue(appScript?.contains("/bin/kill -0 4242") == true)
+        XCTAssertTrue(appScript?.contains("/usr/bin/open -n '/Applications/Mochi.app'") == true)
+
+        let cliScript = AppLifecycleManager.buildRelaunchShellScript(
+            waitingForPid: 9001,
+            bundleURL: URL(fileURLWithPath: "/Users/dev/roblox/.build/debug"),
+            executableURL: URL(fileURLWithPath: "/Users/dev/roblox/.build/debug/Mochi")
+        )
+        XCTAssertNotNil(cliScript)
+        XCTAssertTrue(cliScript?.contains("/bin/kill -0 9001") == true)
+        XCTAssertTrue(cliScript?.contains("'/Users/dev/roblox/.build/debug/Mochi' >/dev/null 2>&1 &") == true)
+    }
+
+    func testAgentProcessManagerStopResetsStoppingWhenNoGateway() {
+        let manager = AgentProcessManager.shared
+        manager.stop()
+        // Calling stop() repeatedly when no gateway is running should remain safe and idempotent.
+        manager.stop()
+        XCTAssertFalse(manager.isRunning)
+    }
+
+    func testResolveBundledNodeExecutablePrefersAppBundle() throws {
+        let tmpApp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MochiBundledNodeTest-\(UUID().uuidString).app")
+        defer { try? FileManager.default.removeItem(at: tmpApp) }
+
+        XCTAssertNil(AgentProcessManager.resolveBundledNodeExecutable(bundleURL: tmpApp))
+
+        let nodeBin = tmpApp.appendingPathComponent("Contents/Resources/node/bin/node")
+        try FileManager.default.createDirectory(
+            at: nodeBin.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try "#!/bin/sh\nexit 0\n".write(to: nodeBin, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: nodeBin.path)
+
+        XCTAssertEqual(
+            AgentProcessManager.resolveBundledNodeExecutable(bundleURL: tmpApp),
+            nodeBin.path
+        )
+    }
+
+    func testAppUpdateManagerAndVersionManifest() throws {
+        XCTAssertEqual(AppUpdateManager.normalizeVersion(" v2.0.1 \n"), "2.0.1")
+        XCTAssertEqual(AppUpdateManager.normalizeVersion("V2.0.0"), "2.0.0")
+        XCTAssertFalse(AppUpdateManager.isVersionDifferent(local: "2.0.0", remote: "v2.0.0"))
+        XCTAssertTrue(AppUpdateManager.isVersionDifferent(local: "2.0.0", remote: "2.0.1"))
+        XCTAssertFalse(AppUpdateManager.isVersionDifferent(local: "2.0.0", remote: ""))
+
+        let cnOrder = AppUpdateManager.preferredSourceOrder(
+            locale: Locale(identifier: "zh_CN"),
+            timeZone: TimeZone(identifier: "Asia/Shanghai")!
+        )
+        XCTAssertEqual(cnOrder, [.gitee, .github])
+
+        let usOrder = AppUpdateManager.preferredSourceOrder(
+            locale: Locale(identifier: "en_US"),
+            timeZone: TimeZone(identifier: "America/Los_Angeles")!
+        )
+        XCTAssertEqual(usOrder, [.github, .gitee])
+
+        let json = """
+        {
+          "version": "2.0.1",
+          "build": "3",
+          "releaseNotes": "Bug fixes",
+          "releaseNotesZh": "修复问题",
+          "downloadUrl": {
+            "github": "https://github.com/Wholiver/Mochi/releases/tag/v2.0.1"
+          }
+        }
+        """
+        let manifest = try AppUpdateManager.parseManifest(data: Data(json.utf8))
+        XCTAssertEqual(manifest.version, "2.0.1")
+        XCTAssertEqual(
+            AppUpdateManager.resolveDownloadURL(manifest: manifest, source: .gitee).absoluteString,
+            "https://github.com/Wholiver/Mochi/releases/tag/v2.0.1"
+        )
+        XCTAssertEqual(
+            AppUpdateManager.resolveDownloadURL(manifest: manifest, source: .github).absoluteString,
+            "https://github.com/Wholiver/Mochi/releases/tag/v2.0.1"
+        )
+    }
+
+    func testAppConfigAutoCheckUpdatesDefault() throws {
+        let legacyJSON = """
+        {"activeProviderId":"codex"}
+        """
+        let decoded = try JSONDecoder().decode(AppConfig.self, from: Data(legacyJSON.utf8))
+        XCTAssertTrue(decoded.autoCheckForUpdates)
     }
 }
 

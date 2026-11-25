@@ -27,6 +27,8 @@ public struct AppConfig: Codable {
     public var lastSelectedModelsByAgent: [String: String]
     /// UI language preference ("system" | "zh-Hans" | "en").
     public var appLanguage: String
+    /// Whether Mochi automatically checks for updates on launch and periodically.
+    public var autoCheckForUpdates: Bool
 
     // Legacy fields kept for decode compatibility; ignored by the ACP gateway.
     public var llmBaseURL: String
@@ -45,6 +47,7 @@ public struct AppConfig: Codable {
         hasCompletedOnboarding: Bool = false,
         lastSelectedModelsByAgent: [String: String] = [:],
         appLanguage: String = "system",
+        autoCheckForUpdates: Bool = true,
         llmBaseURL: String = "",
         llmApiKey: String = "",
         llmModel: String = "",
@@ -60,6 +63,7 @@ public struct AppConfig: Codable {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.lastSelectedModelsByAgent = lastSelectedModelsByAgent
         self.appLanguage = appLanguage
+        self.autoCheckForUpdates = autoCheckForUpdates
         self.llmBaseURL = llmBaseURL
         self.llmApiKey = llmApiKey
         self.llmModel = llmModel
@@ -70,7 +74,7 @@ public struct AppConfig: Codable {
         case activeProviderId, workspacePath
         case llmBaseURL, llmApiKey, llmModel, customModels, characterShape, characterColor
         case globalHotkey, autoExpandOnHover, autoCollapseOnFullScreen, hasCompletedOnboarding
-        case lastSelectedModelsByAgent, appLanguage
+        case lastSelectedModelsByAgent, appLanguage, autoCheckForUpdates
     }
 
     public init(from decoder: Decoder) throws {
@@ -90,6 +94,7 @@ public struct AppConfig: Codable {
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? false
         lastSelectedModelsByAgent = try container.decodeIfPresent([String: String].self, forKey: .lastSelectedModelsByAgent) ?? [:]
         appLanguage = try container.decodeIfPresent(String.self, forKey: .appLanguage) ?? "system"
+        autoCheckForUpdates = try container.decodeIfPresent(Bool.self, forKey: .autoCheckForUpdates) ?? true
     }
 
     public static let `default` = AppConfig()

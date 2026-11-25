@@ -9,9 +9,20 @@ public struct OnboardingGuideView: View {
         public let description: String
         public let hints: [(icon: String, text: String)]
         public let showAgentBrands: Bool
+        public let showLanguagePicker: Bool
+        public let showLaunchAtLogin: Bool
     }
 
-    public static let pageCount = 4
+    private struct OnboardingAgentRow: Identifiable {
+        let id: String
+        let name: String
+        let isAvailable: Bool
+        let isBound: Bool
+        let canLogin: Bool
+        let isActive: Bool
+    }
+
+    public static let pageCount = 6
 
     /// Bloub SVG `viewBox` ±130, body `scale: 75`, squircle `n=4.2` normalized so *diagonal* max = 1.15.
     /// Top/bottom sit on the axes, where radius is smaller: 1.15 / 2^(0.5 − 1/4.2) ≈ 0.959.
@@ -20,15 +31,100 @@ public struct OnboardingGuideView: View {
 
     public let hotkey: String
     @Binding public var currentIndex: Int
+    public var onConfigureAgent: ((String) -> Void)?
 
+    @ObservedObject private var state = AgentState.shared
+    @ObservedObject private var lifecycle = AppLifecycleManager.shared
     @GestureState private var dragOffset: CGFloat = 0
+    @State private var busyAuthAgentId: String? = nil
 
     public init(
         hotkey: String = "⌥Space",
-        currentIndex: Binding<Int>
+        currentIndex: Binding<Int>,
+        onConfigureAgent: ((String) -> Void)? = nil
     ) {
         self.hotkey = hotkey
         self._currentIndex = currentIndex
+        self.onConfigureAgent = onConfigureAgent
+    }
+
+    private var agentRows: [OnboardingAgentRow] {
+        let activeNorm = AppConfig.normalizeProviderId(state.config.activeProviderId)
+        if !state.accountCenter.bindings.isEmpty {
+            return state.accountCenter.bindings.map { binding in
+                let normId = AppConfig.normalizeProviderId(binding.agentId)
+                return OnboardingAgentRow(
+                    id: binding.agentId,
+                    name: binding.agentName,
+                    isAvailable: binding.isAvailable,
+                    isBound: binding.isBound,
+                    canLogin: binding.editable?.canLogin ?? true,
+                    isActive: normId == activeNorm && binding.isAvailable
+                )
+            }
+        }
+        if !state.discoveredAgents.isEmpty {
+            return state.discoveredAgents.filter { !$0.isProfile }.map { agent in
+                let normId = AppConfig.normalizeProviderId(agent.id)
+                let isBound = agent.authStatus == "authenticated" || agent.authStatus == "connected"
+                let canLogin = !["opencode", "pi"].contains(normId)
+                return OnboardingAgentRow(
+                    id: agent.id,
+                    name: agent.name,
+                    isAvailable: agent.isAvailable,
+                    isBound: isBound,
+                    canLogin: canLogin,
+                    isActive: normId == activeNorm && agent.isAvailable
+                )
+            }
+        }
+        let defaults: [(String, String, Bool)] = [
+            ("codex", "Codex", true),
+            ("claude-code", "Claude Code", true),
+            ("cursor", "Cursor", true),
+            ("antigravity", "Antigravity", true),
+            ("opencode", "OpenCode", false)
+        ]
+        return defaults.map { id, name, canLogin in
+            OnboardingAgentRow(
+                id: id,
+                name: name,
+                isAvailable: false,
+                isBound: false,
+                canLogin: canLogin,
+                isActive: false
+            )
+        }
+    }
+
+    private var agentSetupDescription: String {
+        let rows = agentRows
+        let installedCount = rows.filter(\.isAvailable).count
+        let readyCount = rows.filter { $0.isAvailable && $0.isBound }.count
+        let activeName = rows.first(where: \.isActive)?.name
+
+        if installedCount == 0 {
+            return L10n.t(
+                "暂未检测到本地 Agent CLI。点击下方任意图标即可一键安装，或前往用户中心配置 API Key 后开始使用。",
+                "No local Agent CLI found. Click an icon below to install or set an API key."
+            )
+        }
+        if readyCount == 0 {
+            return L10n.t(
+                "已检测到 \(installedCount) 个 CLI，但尚未登录或配置。点击下方图标完成登录，或前往用户中心配置。",
+                "\(installedCount) CLI(s) found, not set up yet. Click an icon below to sign in or configure."
+            )
+        }
+        if let activeName, !activeName.isEmpty {
+            return L10n.t(
+                "已就绪 \(readyCount) 个 Agent（当前：\(activeName)）。点击下方图标可继续安装、登录或切换默认助手。",
+                "\(readyCount) Agent(s) ready (\(activeName)). Click an icon below to install or switch."
+            )
+        }
+        return L10n.t(
+            "已就绪 \(readyCount) 个 Agent。点击下方图标即可启用或继续安装其他助手。",
+            "\(readyCount) Agent(s) ready. Click an icon below to activate or install more."
+        )
     }
 
     private var pages: [Page] {
@@ -38,51 +134,80 @@ public struct OnboardingGuideView: View {
                 title: L10n.t("你好，我是 Mochi", "Hi, I'm Mochi"),
                 description: L10n.t(
                     "鼠标悬停顶部刘海，或按下 \(hotkey) 即可随时唤醒我。支持直接把文件或截图拖入刘海发起协作。",
-                    "Hover the top notch or press \(hotkey) anytime to summon me. Drag and drop files or screenshots onto the notch to collaborate."
+                    "Hover the notch or press \(hotkey) to open. Drop files or screenshots here anytime."
                 ),
                 hints: [
-                    ("cursorarrow.motionlines", L10n.t("悬停唤醒", "Hover to Open")),
-                    ("keyboard", L10n.t("\(hotkey) 快捷键", "\(hotkey) Shortcut")),
+                    ("cursorarrow.motionlines", L10n.t("悬停唤醒", "Hover")),
+                    ("keyboard", L10n.t("\(hotkey) 快捷键", "\(hotkey) Key")),
                     ("arrow.down.doc.fill", L10n.t("拖放文件", "Drop Files"))
                 ],
-                showAgentBrands: false
+                showAgentBrands: false,
+                showLanguagePicker: false,
+                showLaunchAtLogin: false
             ),
             Page(
                 id: 1,
-                title: L10n.t("多 Agent 自由切换", "Switch Agents Freely"),
+                title: L10n.t("选择界面语言", "Choose Language"),
                 description: L10n.t(
-                    "内置支持 Codex、Claude Code、Cursor、Antigravity 与 OpenCode。进入主页后，可在输入框左下角随时切换助手、模型与模式。",
-                    "Built-in support for Codex, Claude Code, Cursor, Antigravity, and OpenCode. Switch agents, models, and modes from the bottom-left of the composer."
+                    "选择你偏好的界面显示语言，切换后会立即应用到所有界面。之后也可随时在通用设置中调整。",
+                    "Select your display language. Applies immediately and can be changed in Settings."
                 ),
                 hints: [],
-                showAgentBrands: true
+                showAgentBrands: false,
+                showLanguagePicker: true,
+                showLaunchAtLogin: false
             ),
             Page(
                 id: 2,
-                title: L10n.t("任务记录与内置终端", "Task History & Built-in Terminal"),
+                title: L10n.t("开机自启动", "Launch at Login"),
+                description: L10n.t(
+                    "开启后，每次登录 macOS 时 Mochi 都会自动在后台就绪，悬停刘海或按下 \(hotkey) 即可随时唤醒。",
+                    "Start Mochi in the background at macOS login, ready at your notch or \(hotkey)."
+                ),
+                hints: [],
+                showAgentBrands: false,
+                showLanguagePicker: false,
+                showLaunchAtLogin: true
+            ),
+            Page(
+                id: 3,
+                title: L10n.t("安装与配置 Agent", "Set Up Agents"),
+                description: agentSetupDescription,
+                hints: [],
+                showAgentBrands: true,
+                showLanguagePicker: false,
+                showLaunchAtLogin: false
+            ),
+            Page(
+                id: 4,
+                title: L10n.t("任务记录与内置终端", "Tasks & Terminal"),
                 description: L10n.t(
                     "顶部导航可切换「主页」「任务」「终端」：随时回看历史对话与子任务进度，或直接在刘海里运行终端命令。",
-                    "Use the top tabs to switch between Home, Tasks, and Terminal: review past chats and subtasks, or run shell commands right in the notch."
+                    "Use the top tabs to switch between Home, Tasks, and Terminal anytime."
                 ),
                 hints: [
                     ("house.fill", L10n.t("主页发起", "Home")),
                     ("tray.full.fill", L10n.t("任务记录", "Tasks")),
                     ("apple.terminal.fill", L10n.t("内置终端", "Terminal"))
                 ],
-                showAgentBrands: false
+                showAgentBrands: false,
+                showLanguagePicker: false,
+                showLaunchAtLogin: false
             ),
             Page(
-                id: 3,
-                title: L10n.t("扩展中心与个性化", "Extensions & Personalization"),
+                id: 5,
+                title: L10n.t("扩展中心与个性化", "Extensions & Account"),
                 description: L10n.t(
                     "右上角可管理技能与 MCP 扩展、绑定各 Agent 账号，并自定义工作目录与我的外观。",
-                    "Manage skills and MCP extensions, bind agent accounts, and customize your workspace and mascot appearance from the top-right."
+                    "Manage skills, MCPs, agent accounts, and workspace settings from the top-right."
                 ),
                 hints: [
                     ("puzzlepiece.fill", L10n.t("扩展中心", "Extensions")),
                     ("person.crop.circle.fill", L10n.t("用户中心", "User Center"))
                 ],
-                showAgentBrands: false
+                showAgentBrands: false,
+                showLanguagePicker: false,
+                showLaunchAtLogin: false
             )
         ]
     }
@@ -96,7 +221,8 @@ public struct OnboardingGuideView: View {
             HStack(spacing: 0) {
                 ForEach(pages) { page in
                     pageView(page, height: geo.size.height)
-                        .frame(width: pageWidth, height: geo.size.height, alignment: .leading)
+                        .frame(width: pageWidth, height: geo.size.height, alignment: .topLeading)
+                        .clipped()
                 }
             }
             .offset(x: -CGFloat(currentIndex) * pageWidth + dragOffset)
@@ -125,6 +251,11 @@ public struct OnboardingGuideView: View {
         }
         .clipped()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .task(id: currentIndex) {
+            if currentIndex == 3 && state.accountCenter.bindings.isEmpty {
+                _ = await AgentClient.shared.refreshAccountCenter(force: false, silent: true)
+            }
+        }
     }
 
     private func pageView(_ page: Page, height: CGFloat) -> some View {
@@ -135,35 +266,67 @@ public struct OnboardingGuideView: View {
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(OpenCodeTheme.textStrong)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
 
-            Spacer(minLength: 10)
+            Spacer(minLength: 4)
 
             Text(page.description)
-                .font(.system(size: 13.5))
+                .font(.system(size: 12.5))
                 .foregroundStyle(Color.white.opacity(0.68))
-                .lineSpacing(4.5)
+                .lineSpacing(3)
+                .lineLimit(3)
+                .minimumScaleFactor(0.92)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Spacer(minLength: 10)
+            Spacer(minLength: 4)
 
-            if page.showAgentBrands {
-                HStack(spacing: 14) {
-                    ForEach(["codex", "claude-code", "cursor", "antigravity", "opencode"], id: \.self) { provider in
-                        AgentBrandIconView(providerId: provider, size: 20)
-                            .opacity(0.90)
+            if page.showLanguagePicker {
+                onboardingLanguagePickerRow
+            } else if page.showLaunchAtLogin {
+                onboardingLaunchAtLoginRow
+            } else if page.showAgentBrands {
+                HStack(spacing: 8) {
+                    ForEach(agentRows) { row in
+                        agentBrandActionButton(row)
                     }
+                    .animation(.easeOut(duration: 0.16), value: state.config.activeProviderId)
+
+                    Spacer(minLength: 0)
+
+                    Button {
+                        let preferredId = agentRows.first(where: \.isActive)?.id
+                            ?? agentRows.first?.id
+                            ?? ""
+                        onConfigureAgent?(preferredId)
+                    } label: {
+                        HStack(spacing: 5.5) {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .symbolRenderingMode(.monochrome)
+                                .foregroundStyle(Color.white.opacity(0.58))
+                            Text(L10n.t("去配置", "Configure"))
+                                .font(OpenCodeTheme.Typography.uiMedium)
+                                .foregroundStyle(Color.white.opacity(0.52))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.t("展开完整 Agent 配置面板", "Open full Agent configuration"))
                 }
             } else if !page.hints.isEmpty {
-                HStack(spacing: 16) {
+                HStack(spacing: 10) {
                     ForEach(page.hints, id: \.text) { hint in
-                        HStack(spacing: 5.5) {
+                        HStack(spacing: 4.5) {
                             Image(systemName: hint.icon)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: 11.5, weight: .medium))
                                 .symbolRenderingMode(.monochrome)
                                 .foregroundStyle(Color.white.opacity(0.58))
                             Text(hint.text)
                                 .font(OpenCodeTheme.Typography.uiMedium)
                                 .foregroundStyle(Color.white.opacity(0.52))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
                     }
                 }
@@ -172,6 +335,200 @@ public struct OnboardingGuideView: View {
         .padding(.top, inset)
         .padding(.bottom, inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var onboardingLanguagePickerRow: some View {
+        let currentLang = AppLanguage.from(state.config.appLanguage)
+
+        return HStack(spacing: 6) {
+            ForEach(AppLanguage.allCases) { lang in
+                let isSelected = currentLang == lang
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        state.setAppLanguage(lang)
+                    }
+                } label: {
+                    Text(lang.displayName)
+                        .font(OpenCodeTheme.Typography.uiMedium)
+                        .foregroundStyle(isSelected ? OpenCodeTheme.textStrong : Color.white.opacity(0.58))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(
+                            isSelected ? Color.white.opacity(0.12) : Color.white.opacity(0.05),
+                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(
+                                    isSelected ? Color.white.opacity(0.34) : Color.clear,
+                                    lineWidth: 1
+                                )
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var onboardingLaunchAtLoginRow: some View {
+        let launchAtLoginBinding = Binding<Bool>(
+            get: { lifecycle.launchAtLoginEnabled },
+            set: { newValue in
+                _ = lifecycle.setLaunchAtLogin(newValue)
+            }
+        )
+
+        return HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "power.circle.fill")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(lifecycle.launchAtLoginEnabled ? Color(red: 0.45, green: 0.84, blue: 0.56) : Color.white.opacity(0.55))
+                Text(L10n.t("开机自启动", "Launch at Login"))
+                    .font(OpenCodeTheme.Typography.uiMedium)
+                    .foregroundStyle(Color.white.opacity(0.75))
+                    .lineLimit(1)
+            }
+
+            Toggle("", isOn: launchAtLoginBinding)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+            if lifecycle.launchAtLoginRequiresApproval {
+                Button {
+                    lifecycle.openLoginItemsSettings()
+                } label: {
+                    Text(L10n.t("需在系统设置允许", "Approve in Settings"))
+                        .font(OpenCodeTheme.Typography.micro)
+                        .foregroundStyle(Color(red: 0.96, green: 0.76, blue: 0.35))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 8)
+                        .frame(height: 22)
+                        .background(Color(red: 0.96, green: 0.76, blue: 0.35).opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder
+    private func agentBrandActionButton(_ row: OnboardingAgentRow) -> some View {
+        let normId = AppConfig.normalizeProviderId(row.id)
+        let installProgress = state.userCenterInstallProgressByAgent[normId]
+        let isBusyAuth = busyAuthAgentId == normId
+
+        Button {
+            handleAgentIconTap(row)
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(row.isActive ? Color.white.opacity(0.12) : Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(
+                                row.isActive ? Color.white.opacity(0.34) : Color.clear,
+                                lineWidth: 1
+                            )
+                    )
+
+                AgentBrandIconView(providerId: row.id, size: 19)
+                    .opacity(row.isAvailable ? (row.isActive ? 1.0 : 0.62) : 0.32)
+            }
+            .frame(width: 28, height: 28)
+            .overlay(alignment: .bottomTrailing) {
+                if let progress = installProgress {
+                    CircularInstallProgressRing(progress: progress)
+                        .background(Color.black.opacity(0.85), in: Circle())
+                        .offset(x: 2, y: 2)
+                } else {
+                    Circle()
+                        .fill(statusDotColor(for: row))
+                        .frame(width: 6, height: 6)
+                        .overlay(
+                            Circle()
+                                .stroke(Color.black.opacity(0.85), lineWidth: 1)
+                        )
+                        .offset(x: 1, y: 1)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isBusyAuth)
+        .help(agentIconTooltip(for: row, installProgress: installProgress))
+    }
+
+    private func statusDotColor(for row: OnboardingAgentRow) -> Color {
+        if !row.isAvailable {
+            return Color.white.opacity(0.28)
+        }
+        if !row.isBound {
+            return Color(red: 0.96, green: 0.72, blue: 0.34)
+        }
+        return Color(red: 0.45, green: 0.84, blue: 0.56)
+    }
+
+    private func agentIconTooltip(for row: OnboardingAgentRow, installProgress: Double?) -> String {
+        if let progress = installProgress {
+            return L10n.t(
+                "\(row.name) 安装中 \(Int((progress * 100).rounded()))%（点击中断）",
+                "Installing \(row.name) \(Int((progress * 100).rounded()))% (Click to cancel)"
+            )
+        }
+        if !row.isAvailable {
+            return L10n.t("\(row.name) 未安装（点击一键安装）", "\(row.name) not installed (Click to install)")
+        }
+        if !row.isBound {
+            return row.canLogin
+                ? L10n.t("\(row.name) 已安装（点击登录）", "\(row.name) installed (Click to sign in)")
+                : L10n.t("\(row.name) 已安装（点击配置）", "\(row.name) installed (Click to configure)")
+        }
+        if row.isActive {
+            return L10n.t("\(row.name)（当前使用中）", "\(row.name) (Active)")
+        }
+        return L10n.t("\(row.name) 已就绪（点击设为当前）", "\(row.name) ready (Click to activate)")
+    }
+
+    private func handleAgentIconTap(_ row: OnboardingAgentRow) {
+        let normId = AppConfig.normalizeProviderId(row.id)
+        if state.userCenterInstallProgressByAgent[normId] != nil {
+            state.cancelAgentInstall(agentId: row.id)
+            return
+        }
+        if !row.isAvailable {
+            state.startAgentInstall(agentId: row.id, agentName: row.name)
+            return
+        }
+        if !row.isBound {
+            if row.canLogin {
+                Task { await runLogin(for: row) }
+            } else {
+                onConfigureAgent?(row.id)
+            }
+            return
+        }
+        state.setActiveProvider(row.id)
+    }
+
+    @MainActor
+    private func runLogin(for row: OnboardingAgentRow) async {
+        let normId = AppConfig.normalizeProviderId(row.id)
+        busyAuthAgentId = normId
+        let result = await AgentClient.shared.performAccountAction(
+            agentId: row.id,
+            action: "login"
+        )
+        busyAuthAgentId = nil
+        if result.ok && state.accountCenter.activeProviderId.isEmpty {
+            state.setActiveProvider(row.id)
+        }
     }
 }
 

@@ -788,6 +788,8 @@ public struct OpenCodePromptBar: View {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 9, weight: .semibold))
                             Text(models.isEmpty ? L10n.t("刷新", "Refresh") : L10n.t("\(models.count) 个可选", "\(models.count) available"))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.55))

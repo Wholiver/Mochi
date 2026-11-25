@@ -28,14 +28,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Prewarm terminal WebView so saved tabs hydrate immediately on launch
         NotchTerminalView.prewarm()
 
+        // Start launch + periodic version check
+        AppUpdateManager.shared.start()
+
         print("🚀 Mochi launched successfully! Multi-agent gateway in the notch.")
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        AppUpdateManager.shared.stop()
+
         // Save all data before terminating
         AgentState.shared.saveAll()
+        AgentState.shared.config.save()
 
-        // Gracefully terminate backend server subprocess
+        // Gracefully terminate backend server subprocess, agents, and PTY terminals
         AgentProcessManager.shared.stop()
     }
 

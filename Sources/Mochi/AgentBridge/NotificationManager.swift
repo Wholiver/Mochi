@@ -75,6 +75,26 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         )
     }
 
+    /// Dispatches a macOS notification when a newer or different app version is detected.
+    public func notifyAppUpdateAvailable(
+        currentVersion: String,
+        latestVersion: String,
+        downloadURL: URL
+    ) {
+        let payload = Self.buildAppUpdateNotificationContent(
+            currentVersion: currentVersion,
+            latestVersion: latestVersion
+        )
+        dispatchNotification(
+            identifier: "mochi-update-\(latestVersion)",
+            payload: payload,
+            userInfo: [
+                "kind": "appUpdate",
+                "downloadUrl": downloadURL.absoluteString
+            ]
+        )
+    }
+
     private func dispatchNotification(
         identifier: String,
         payload: NotificationPayload,
@@ -213,6 +233,20 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         )
     }
 
+    public static func buildAppUpdateNotificationContent(
+        currentVersion: String,
+        latestVersion: String
+    ) -> NotificationPayload {
+        NotificationPayload(
+            title: L10n.t("Mochi 有可用更新", "Mochi Update Available"),
+            subtitle: "",
+            body: L10n.t(
+                "发现新版本 v\(latestVersion)（当前 v\(currentVersion)），点击前往更新",
+                "Version v\(latestVersion) is available (current v\(currentVersion)). Click to update"
+            )
+        )
+    }
+
     public nonisolated static func escapeAppleScriptString(_ input: String) -> String {
         input
             .replacingOccurrences(of: "\\", with: "\\\\")
@@ -245,12 +279,19 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
     }
 
     private func handleNotificationActivation(userInfo: [AnyHashable: Any]) {
-        if (userInfo["kind"] as? String) == "terminal" {
+        if (userInfo["kind"] as? String) == "appUpdate" {
+            if let raw = userInfo["downloadUrl"] as? String, let url = URL(string: raw) {
+                NSWorkspace.shared.open(url)
+            } else {
+                AppUpdateManager.shared.openDownloadPage()
+            }
+        } else if (userInfo["kind"] as? String) == "terminal" {
             let tabId = userInfo["terminalTabId"] as? String
             let state = AgentState.shared
             state.showSettings = false
             state.showUserCenter = false
             state.showExtensionCenter = false
+            state.showGeneralSettings = false
             state.isExpanded = true
             NotificationCenter.default.post(name: .notchOpenTerminalTab, object: tabId)
         } else if let sessionIdString = userInfo["sessionId"] as? String,

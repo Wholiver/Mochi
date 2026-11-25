@@ -512,12 +512,14 @@ public struct NotchBannerMessage: Identifiable, Equatable {
     public let tone: Tone
     public let badge: String
     public let text: String
+    public let icon: String?
     public let primaryActionTitle: String?
     public let secondaryActionTitle: String?
     public let autoDismissAfter: TimeInterval?
     public let onPrimaryAction: (() -> Void)?
     public let onSecondaryAction: (() -> Void)?
     public let onBodyTap: (() -> Void)?
+    public let onDismissAsRead: (() -> Void)?
 
     public var requiresAction: Bool {
         primaryActionTitle != nil || secondaryActionTitle != nil
@@ -529,24 +531,28 @@ public struct NotchBannerMessage: Identifiable, Equatable {
         tone: Tone = .neutral,
         badge: String,
         text: String,
+        icon: String? = nil,
         primaryActionTitle: String? = nil,
         secondaryActionTitle: String? = nil,
         autoDismissAfter: TimeInterval? = nil,
         onPrimaryAction: (() -> Void)? = nil,
         onSecondaryAction: (() -> Void)? = nil,
-        onBodyTap: (() -> Void)? = nil
+        onBodyTap: (() -> Void)? = nil,
+        onDismissAsRead: (() -> Void)? = nil
     ) {
         self.id = id
         self.kind = kind
         self.tone = tone
         self.badge = badge
         self.text = text
+        self.icon = icon
         self.primaryActionTitle = primaryActionTitle
         self.secondaryActionTitle = secondaryActionTitle
         self.autoDismissAfter = autoDismissAfter
         self.onPrimaryAction = onPrimaryAction
         self.onSecondaryAction = onSecondaryAction
         self.onBodyTap = onBodyTap
+        self.onDismissAsRead = onDismissAsRead
     }
 
     public static func == (lhs: NotchBannerMessage, rhs: NotchBannerMessage) -> Bool {
@@ -555,6 +561,7 @@ public struct NotchBannerMessage: Identifiable, Equatable {
             && lhs.tone == rhs.tone
             && lhs.badge == rhs.badge
             && lhs.text == rhs.text
+            && lhs.icon == rhs.icon
             && lhs.primaryActionTitle == rhs.primaryActionTitle
             && lhs.secondaryActionTitle == rhs.secondaryActionTitle
     }
@@ -567,11 +574,24 @@ public final class AgentState: ObservableObject {
     @Published public var config: AppConfig = .load()
     @Published public var screenMetrics: NotchScreenMetrics = NotchScreenMetrics(screen: NSScreen.notchScreen)
     @Published public var isFullScreen: Bool = false
-    @Published public var isExpanded: Bool = false
+    @Published public var isExpanded: Bool = false {
+        didSet {
+            if isExpanded && !oldValue {
+                dismissNotchMessage(markAsRead: true)
+            }
+        }
+    }
     @Published public var isTerminalActive: Bool = false
     @Published public var activeNotchMessage: NotchBannerMessage? = nil
     @Published public var compactNotchSize: CGSize = .zero
+    @Published public var compactNotchUsesExtraRow: Bool = false
     private var notchMessageDismissTask: Task<Void, Never>? = nil
+
+    /// Two-row compact banners have their own close/action buttons and block hover-to-expand;
+    /// single-row banners allow hover-to-expand and are dismissed as read on expand.
+    public var isBlockingHoverExpandForNotchMessage: Bool {
+        activeNotchMessage != nil && compactNotchUsesExtraRow
+    }
     @Published public var bloubState: String = "idle"
     @Published public var bloubShape: String = "squircle"
     @Published public var chatSessions: [ChatSession] = []
@@ -595,6 +615,7 @@ public final class AgentState: ObservableObject {
     @Published public var showSettings: Bool = false
     @Published public var showUserCenter: Bool = false
     @Published public var showExtensionCenter: Bool = false
+    @Published public var showGeneralSettings: Bool = false
     @Published public var userCenterSelectedAgentId: String = ""
     @Published public var userCenterShowAllConnectProviders: Bool = false
     @Published public var userCenterConnectSearchText: String = ""
@@ -602,6 +623,7 @@ public final class AgentState: ObservableObject {
     @Published public var userCenterSaveMessage: String? = nil
     @Published public var userCenterInstallProgressByAgent: [String: Double] = [:]
     @Published public var userCenterInstallStageByAgent: [String: String] = [:]
+    private var installTasksByAgent: [String: Task<Void, Never>] = [:]
     @Published public var accountCenter: AccountCenterInfo = .empty
     @Published public var isAccountCenterLoading: Bool = false
     @Published public var showSubAgentDrawer: Bool = false
@@ -1326,6 +1348,7 @@ public final class AgentState: ObservableObject {
         showSettings = false
         showUserCenter = false
         showExtensionCenter = false
+        showGeneralSettings = false
         shouldFocusInput = true
         isInputActive = true
     }
@@ -1335,6 +1358,7 @@ public final class AgentState: ObservableObject {
         showUserCenter = next
         if next {
             showExtensionCenter = false
+            showGeneralSettings = false
             showSettings = false
             isOptionsMenuOpen = false
             closeModelSubmenu()
@@ -1347,6 +1371,19 @@ public final class AgentState: ObservableObject {
         showExtensionCenter = next
         if next {
             showUserCenter = false
+            showGeneralSettings = false
+            showSettings = false
+            isOptionsMenuOpen = false
+            closeModelSubmenu()
+        }
+    }
+
+    public func toggleGeneralSettings() {
+        let next = !showGeneralSettings
+        showGeneralSettings = next
+        if next {
+            showUserCenter = false
+            showExtensionCenter = false
             showSettings = false
             isOptionsMenuOpen = false
             closeModelSubmenu()
@@ -1356,6 +1393,90 @@ public final class AgentState: ObservableObject {
     public func applyAccountCenter(_ info: AccountCenterInfo) {
         accountCenter = info
         isAccountCenterLoading = false
+    }
+
+    @MainActor
+    public func startAgentInstall(agentId: String, agentName: String) {
+        let normId = AppConfig.normalizeProviderId(agentId)
+        installTasksByAgent[normId]?.cancel()
+        installTasksByAgent[normId] = Task { [weak self] in
+            await self?.runAgentInstall(agentId: agentId, agentName: agentName)
+        }
+    }
+
+    @MainActor
+    public func cancelAgentInstall(agentId: String) {
+        let normId = AppConfig.normalizeProviderId(agentId)
+        installTasksByAgent[normId]?.cancel()
+        installTasksByAgent.removeValue(forKey: normId)
+        userCenterInstallProgressByAgent.removeValue(forKey: normId)
+        userCenterInstallStageByAgent.removeValue(forKey: normId)
+        Task {
+            let res = await AgentClient.shared.performAccountAction(
+                agentId: agentId,
+                action: "cancel_install"
+            )
+            await MainActor.run {
+                self.userCenterSaveMessage = res.message ?? L10n.t("已中断安装", "Installation cancelled")
+            }
+        }
+    }
+
+    @MainActor
+    private func runAgentInstall(agentId: String, agentName: String) async {
+        let normId = AppConfig.normalizeProviderId(agentId)
+        userCenterInstallProgressByAgent[normId] = 0.08
+        userCenterInstallStageByAgent[normId] = L10n.t("准备下载…", "Preparing download…")
+        userCenterSaveMessage = nil
+
+        let startResult = await AgentClient.shared.performAccountAction(
+            agentId: agentId,
+            action: "install"
+        )
+        if !startResult.ok {
+            userCenterInstallProgressByAgent.removeValue(forKey: normId)
+            userCenterInstallStageByAgent.removeValue(forKey: normId)
+            userCenterSaveMessage = startResult.message ?? L10n.t("启动安装失败", "Failed to start installation")
+            return
+        }
+
+        // Poll gateway install-status until done or error (cap ~180s)
+        for _ in 0..<450 {
+            if Task.isCancelled { return }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            if Task.isCancelled { return }
+            let st = await AgentClient.shared.fetchInstallStatus(agentId: agentId)
+            if Task.isCancelled { return }
+            if st.status == "installing" {
+                withAnimation(.easeOut(duration: 0.25)) {
+                    userCenterInstallProgressByAgent[normId] = max(0.08, st.progress)
+                }
+                if !st.stage.isEmpty {
+                    userCenterInstallStageByAgent[normId] = st.stage
+                }
+            } else if st.status == "done" {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    userCenterInstallProgressByAgent[normId] = 1.0
+                    userCenterInstallStageByAgent[normId] = L10n.t("安装完成", "Installed")
+                }
+                _ = await AgentClient.shared.refreshDiscoveredAgents(force: true)
+                _ = await AgentClient.shared.refreshAccountCenter(force: true)
+                userCenterInstallProgressByAgent.removeValue(forKey: normId)
+                userCenterInstallStageByAgent.removeValue(forKey: normId)
+                userCenterSaveMessage = st.message ?? L10n.t("\(agentName) 安装完成", "\(agentName) installed")
+                return
+            } else if st.status == "error" {
+                userCenterInstallProgressByAgent.removeValue(forKey: normId)
+                userCenterInstallStageByAgent.removeValue(forKey: normId)
+                userCenterSaveMessage = st.message ?? L10n.t("\(agentName) 安装失败", "\(agentName) installation failed")
+                return
+            } else {
+                break
+            }
+        }
+
+        userCenterInstallProgressByAgent.removeValue(forKey: normId)
+        userCenterInstallStageByAgent.removeValue(forKey: normId)
     }
 
     public func applyUpdatedBinding(_ binding: AgentAccountBindingInfo) {
@@ -2412,6 +2533,7 @@ public final class AgentState: ObservableObject {
         }
         notchMessageDismissTask?.cancel()
         notchMessageDismissTask = nil
+        compactNotchUsesExtraRow = message.requiresAction
         activeNotchMessage = message
 
         if let delay = message.autoDismissAfter, delay > 0 {
@@ -2424,12 +2546,17 @@ public final class AgentState: ObservableObject {
         }
     }
 
-    public func dismissNotchMessage(id: UUID? = nil) {
+    public func dismissNotchMessage(id: UUID? = nil, markAsRead: Bool = false) {
         if let id, activeNotchMessage?.id != id {
             return
         }
+        let dismissed = activeNotchMessage
         notchMessageDismissTask?.cancel()
         notchMessageDismissTask = nil
+        compactNotchUsesExtraRow = false
         activeNotchMessage = nil
+        if markAsRead {
+            dismissed?.onDismissAsRead?()
+        }
     }
 }

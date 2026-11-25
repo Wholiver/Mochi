@@ -5,6 +5,7 @@ public extension Notification.Name {
     static let notchTerminalNewTab = Notification.Name("NotchTerminalNewTab")
     static let notchTerminalClear = Notification.Name("NotchTerminalClear")
     static let notchOpenTerminalTab = Notification.Name("NotchOpenTerminalTab")
+    static let notchTerminalDestroyAll = Notification.Name("NotchTerminalDestroyAll")
 }
 
 @MainActor
@@ -72,6 +73,11 @@ private final class NotchTerminalController: NSObject, WKScriptMessageHandler, W
                 Task { @MainActor in
                     self?.webView.evaluateJavaScript("window.notchTerminal && window.notchTerminal.destroyAll && window.notchTerminal.destroyAll()", completionHandler: nil)
                 }
+            }
+        )
+        observers.append(
+            center.addObserver(forName: .notchTerminalDestroyAll, object: nil, queue: .main) { [weak self] _ in
+                self?.webView.evaluateJavaScript("window.notchTerminal && window.notchTerminal.destroyAll && window.notchTerminal.destroyAll()", completionHandler: nil)
             }
         )
         observers.append(

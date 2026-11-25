@@ -398,7 +398,7 @@ public final class NotchHostingView<Content: View>: NSHostingView<Content> {
 
     private func checkNativeHover(windowPoint: NSPoint) {
         guard !shouldSuppressClosedTriggersInFullScreen,
-              AgentState.shared.activeNotchMessage == nil else {
+              !AgentState.shared.isBlockingHoverExpandForNotchMessage else {
             cancelNativeHoverExpand()
             return
         }

@@ -54,12 +54,12 @@ async function main() {
     bindings.map((b) => `${b.agentId}:${b.kind}:${b.planName || '-'}:${b.localApi?.statusLabel || '-'}`).join(' | ')
   );
 
-  // OpenCode / Pi expose a /connect-style provider catalog (not a crude OAuth-vs-API toggle).
+  // OpenCode / Pi expose a /connect-style provider catalog built from live CLI data + local auth.json.
   const ocConnect = buildConnectProviders('opencode', {
     agentrouter: { type: 'api', key: 'sk-test' },
     anthropic: { type: 'oauth', access: 'x', refresh: 'y' },
   });
-  assert.ok(ocConnect.connectProviders.length > 5, 'opencode connect catalog size');
+  assert.equal(ocConnect.connectProviders.length, 3, 'opencode local-only connect catalog includes saved + other');
   assert.equal(
     ocConnect.connectProviders.find((p) => p.id === 'agentrouter')?.status,
     'connected',
@@ -74,8 +74,21 @@ async function main() {
     ocConnect.connectProviders.some((p) => p.isCustom && p.id === 'other'),
     'other/custom row present'
   );
-  const piConnect = buildConnectProviders('pi', {});
-  assert.ok(piConnect.connectProviders.some((p) => p.id === 'anthropic'), 'pi catalog has anthropic');
+  const piConnect = buildConnectProviders(
+    'pi',
+    {},
+    {
+      ok: true,
+      fetchedAt: Date.now(),
+      providers: [
+        { id: 'anthropic', name: 'Anthropic', methods: ['oauth', 'api_key'] },
+        { id: 'openai', name: 'OpenAI', methods: ['api_key'] },
+      ],
+      connectedIds: new Set(),
+      models: [],
+    }
+  );
+  assert.ok(piConnect.connectProviders.some((p) => p.id === 'anthropic'), 'pi live catalog has anthropic');
   assert.ok(piConnect.connectHint.toLowerCase().includes('pi'), 'pi connect hint');
 
   const ocEditable = getEditableConfig('opencode', stubAgent('opencode', 'OpenCode'));
@@ -291,7 +304,8 @@ async function main() {
     );
     assert.equal(agyRes.ok, true);
     assert.equal(agyRes.editable.model, 'gemini-2.5-pro');
-    assert.equal(agyRes.editable.hasApiKey, true);
+    assert.equal(agyRes.editable.hasApiKey, false);
+    assert.equal(agyRes.editable.canEditApiKey, false);
     assert.equal(agyRes.editable.canLogin, true);
 
     // 5. Cursor Agent (object model + authInfo + approvalMode + sandbox.mode)

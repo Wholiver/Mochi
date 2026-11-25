@@ -173,6 +173,12 @@ public final class AgentProcessManager: @unchecked Sendable {
     isStarting = false
     lifecycleLock.unlock()
 
+    defer {
+      lifecycleLock.lock()
+      isStopping = false
+      lifecycleLock.unlock()
+    }
+
     var gatewayPids = Set<Int32>()
     if let proc = ownedProc, proc.isRunning {
       gatewayPids.insert(proc.processIdentifier)
@@ -183,8 +189,7 @@ public final class AgentProcessManager: @unchecked Sendable {
 
     // Snapshot all child/descendant agent & PTY processes before the gateway exits
     // so none can survive as orphans reparented to PID 1.
-    let descendants = Self.descendantPids(of: gatewayPids)
-    let allTargets = gatewayPids.union(descendants)
+    var allTargets = gatewayPids.union(Self.descendantPids(of: gatewayPids))
 
     if let proc = ownedProc, proc.isRunning {
       proc.terminate()
@@ -193,7 +198,7 @@ public final class AgentProcessManager: @unchecked Sendable {
       kill(pid, SIGTERM)
     }
 
-    // Wait briefly for gateway's graceful shutdown to tear down child agents.
+    // Wait briefly for gateway's graceful shutdown to tear down child agents & terminals.
     let deadline = Date().addingTimeInterval(1.5)
     while Date() < deadline {
       if !allTargets.contains(where: { Self.isProcessAlive($0) }) {
@@ -202,14 +207,24 @@ public final class AgentProcessManager: @unchecked Sendable {
       Thread.sleep(forTimeInterval: 0.05)
     }
 
-    // Force-kill any remaining gateway or descendant agent processes.
-    for pid in allTargets where Self.isProcessAlive(pid) {
+    // Re-scan descendants in case any child spawned during graceful teardown, then force-kill survivors.
+    allTargets.formUnion(Self.descendantPids(of: gatewayPids))
+    let survivors = allTargets.filter { Self.isProcessAlive($0) }
+    for pid in survivors {
       kill(pid, SIGKILL)
     }
+
+    // Wait briefly for kernel reap so the port and processes are completely gone before returning.
+    if !survivors.isEmpty {
+      let killDeadline = Date().addingTimeInterval(0.5)
+      while Date() < killDeadline {
+        if !survivors.contains(where: { Self.isProcessAlive($0) }) {
+          break
+        }
+        Thread.sleep(forTimeInterval: 0.025)
+      }
+    }
     print("🛑 Mochi gateway and agent processes terminated (\(allTargets.count) PIDs)")
-    lifecycleLock.lock()
-    isStopping = false
-    lifecycleLock.unlock()
   }
 
   /// Kill any non-owned listener on our runtime port so a fresh agent+MCP can bind.
@@ -324,7 +339,26 @@ public final class AgentProcessManager: @unchecked Sendable {
     return false
   }
 
+  static func resolveBundledNodeExecutable(bundleURL: URL = Bundle.main.bundleURL) -> String? {
+    let candidates = [
+      bundleURL.appendingPathComponent("Contents/Resources/node/bin/node").path,
+      bundleURL.appendingPathComponent("Contents/Resources/gateway/node").path,
+    ]
+    for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
+      return path
+    }
+    return nil
+  }
+
   private func findNodeExecutable() -> String? {
+    if let bundled = Self.resolveBundledNodeExecutable() {
+      return bundled
+    }
+    if let url = Bundle.main.url(forResource: "node", withExtension: nil, subdirectory: "node/bin"),
+       FileManager.default.isExecutableFile(atPath: url.path) {
+      return url.path
+    }
+
     let home = FileManager.default.homeDirectoryForCurrentUser.path
     let nvmDir = (home as NSString).appendingPathComponent(".nvm/versions/node")
     if let versions = try? FileManager.default.contentsOfDirectory(atPath: nvmDir) {
