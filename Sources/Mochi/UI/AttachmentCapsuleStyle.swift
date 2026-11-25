@@ -68,7 +68,7 @@ public struct AttachmentCapsuleStyle {
     public static func renderImage(for path: String, index: Int?, maxWidth: CGFloat = 168) -> (image: NSImage, bounds: NSRect) {
         let style = AttachmentCapsuleStyle.style(for: path)
         let name = URL(fileURLWithPath: path).lastPathComponent
-        let displayName = name.isEmpty ? "附件" : name
+        let displayName = name.isEmpty ? L10n.t("附件", "Attachment") : name
         let height = capsuleHeight
         let labelFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
 
@@ -206,7 +206,7 @@ public struct AttachmentCapsule: View {
 
     private var fileName: String {
         let name = URL(fileURLWithPath: path).lastPathComponent
-        return name.isEmpty ? "附件" : name
+        return name.isEmpty ? L10n.t("附件", "Attachment") : name
     }
 
     private var style: AttachmentCapsuleStyle {
@@ -242,7 +242,7 @@ public struct AttachmentCapsule: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("移除附件")
+                .help(L10n.t("移除附件", "Remove attachment"))
             }
         }
         .padding(.horizontal, 8)

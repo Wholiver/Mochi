@@ -414,6 +414,7 @@ public final class NotchWindowManager: NSObject {
         guard !AgentState.shared.isThinking else { return }
         guard !AgentState.shared.showSettings else { return }
         guard !AgentState.shared.showUserCenter else { return }
+        guard !AgentState.shared.showExtensionCenter else { return }
 
         let now = CFAbsoluteTimeGetCurrent()
         let elapsed = now - lastMouseMoveTime
@@ -461,6 +462,7 @@ public final class NotchWindowManager: NSObject {
         guard !AgentState.shared.isThinking else { return }
         guard !AgentState.shared.showSettings else { return }
         guard !AgentState.shared.showUserCenter else { return }
+        guard !AgentState.shared.showExtensionCenter else { return }
         guard let hostingView = self.hostingView else { return }
 
         let mouseLoc = screenPoint ?? NSEvent.mouseLocation

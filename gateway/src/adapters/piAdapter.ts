@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BaseAgentAdapter, AgentAdapterOptions, PromptOptions } from './base.js';
+import { extractPromptReferences, formatPromptReferenceHints } from '../discovery/slashCatalog.js';
 
 /**
  * Adapter for the Pi coding agent CLI (`pi -p --mode json`).
@@ -225,22 +226,47 @@ export class PiAdapter extends BaseAgentAdapter {
       args.push('--session-id', this.sessionId);
     }
 
+    const { matchedSkills, matchedPlugins, matchedMcps } = extractPromptReferences(
+      options.prompt,
+      'pi',
+      this.cwd
+    );
+    const piPrompt =
+      options.prompt +
+      formatPromptReferenceHints({
+        plugins: matchedPlugins,
+        mcps: matchedMcps,
+        includeSkills: false,
+      });
     const fileArgs: string[] = [];
+    const seenPaths = new Set<string>();
     if (options.images) {
       for (const img of options.images) {
-        if (img.path) fileArgs.push(`@${img.path}`);
+        if (img.path && !seenPaths.has(img.path)) {
+          seenPaths.add(img.path);
+          fileArgs.push(`@${img.path}`);
+        }
       }
     }
     if (options.attachments) {
       for (const att of options.attachments) {
-        if (att.path) fileArgs.push(`@${att.path}`);
+        if (att.path && !seenPaths.has(att.path)) {
+          seenPaths.add(att.path);
+          fileArgs.push(`@${att.path}`);
+        }
+      }
+    }
+    for (const skill of matchedSkills) {
+      if (!seenPaths.has(skill.path)) {
+        seenPaths.add(skill.path);
+        fileArgs.push(`@${skill.path}`);
       }
     }
     if (fileArgs.length > 0) {
       args.push(...fileArgs);
     }
 
-    args.push('--', options.prompt);
+    args.push('--', piPrompt);
 
     await new Promise<void>((resolve) => {
       this.turnResolve = resolve;

@@ -1,6 +1,8 @@
 import { spawn, ChildProcess } from 'child_process';
 import * as readline from 'readline';
 import { BaseAgentAdapter, AgentAdapterOptions, PromptOptions } from './base.js';
+import { t } from '../i18n.js';
+import { extractPromptReferences, formatPromptReferenceHints } from '../discovery/slashCatalog.js';
 import {
   JsonRpcRequest,
   JsonRpcResponse,
@@ -426,9 +428,24 @@ export class AcpAdapter extends BaseAgentAdapter {
     this.turnCancelled = false;
     this.onEvent({ type: 'status', status: 'thinking' });
 
+    const { matchedSkills, matchedPlugins, matchedMcps } = extractPromptReferences(
+      options.prompt,
+      this.providerId || 'opencode',
+      this.cwd
+    );
+    const acpPromptText =
+      options.prompt +
+      formatPromptReferenceHints({
+        skills: matchedSkills,
+        plugins: matchedPlugins,
+        mcps: matchedMcps,
+        includeSkills: true,
+      });
+
     const promptBlocks: Array<Record<string, unknown>> = [
-      { type: 'text', text: options.prompt },
+      { type: 'text', text: acpPromptText },
     ];
+    const attachedUris = new Set<string>();
     if (options.images && options.images.length > 0) {
       for (const img of options.images) {
         if (img.data) {
@@ -449,14 +466,27 @@ export class AcpAdapter extends BaseAgentAdapter {
             mimeType: att.mimeType || 'image/png',
           });
         } else if (att.path) {
+          const uri = att.path.startsWith('file://') ? att.path : `file://${att.path}`;
+          attachedUris.add(uri);
           promptBlocks.push({
             type: 'resource_link',
-            uri: att.path.startsWith('file://') ? att.path : `file://${att.path}`,
+            uri,
             name: att.name || att.path,
             mimeType: att.mimeType,
           });
         }
       }
+    }
+    for (const skill of matchedSkills) {
+      const uri = `file://${skill.path}`;
+      if (attachedUris.has(uri)) continue;
+      attachedUris.add(uri);
+      promptBlocks.push({
+        type: 'resource_link',
+        uri,
+        name: skill.name,
+        mimeType: 'text/markdown',
+      });
     }
 
     try {
@@ -747,7 +777,7 @@ export class AcpAdapter extends BaseAgentAdapter {
           .filter((o: any) => o && (o.optionId || o.name))
           .map((o: any) => ({
             id: String(o.optionId || o.kind || o.name || 'allow_once'),
-            label: String(o.name || o.optionId || o.kind || '允许'),
+            label: String(o.name || o.optionId || o.kind || t('允许', 'Allow')),
             kind: typeof o.kind === 'string' ? o.kind : undefined,
           }));
 

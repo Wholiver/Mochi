@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 @preconcurrency import UserNotifications
 
@@ -40,55 +41,104 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         summary: String,
         isError: Bool = false
     ) {
-        guard !isRunningTests else { return }
-
         let payload = Self.buildNotificationContent(
             sessionTitle: sessionTitle,
             summary: summary,
             isError: isError
         )
+        dispatchNotification(
+            identifier: "mochi-turn-\(sessionId.uuidString)-\(UUID().uuidString)",
+            payload: payload,
+            userInfo: ["sessionId": sessionId.uuidString]
+        )
+    }
+
+    /// Dispatches a macOS notification when a terminal foreground task finishes while the notch is collapsed.
+    public func notifyTerminalTaskCompleted(
+        tabId: String,
+        tabTitle: String,
+        processName: String,
+        sessionId: String
+    ) {
+        let payload = Self.buildTerminalNotificationContent(
+            tabTitle: tabTitle,
+            processName: processName
+        )
+        dispatchNotification(
+            identifier: "mochi-terminal-\(sessionId)-\(UUID().uuidString)",
+            payload: payload,
+            userInfo: [
+                "kind": "terminal",
+                "terminalTabId": tabId,
+                "terminalSessionId": sessionId
+            ]
+        )
+    }
+
+    private func dispatchNotification(
+        identifier: String,
+        payload: NotificationPayload,
+        userInfo: [String: String]
+    ) {
+        guard !isRunningTests else { return }
 
         if isRunningInAppBundle {
             setup()
             let center = UNUserNotificationCenter.current()
             center.getNotificationSettings { [weak self] settings in
                 let status = settings.authorizationStatus
-                if status == .authorized || status == .provisional {
+                let deliverNative: @Sendable () -> Void = {
                     let content = UNMutableNotificationContent()
                     content.title = payload.title
-                    content.subtitle = payload.subtitle
+                    if !payload.subtitle.isEmpty {
+                        content.subtitle = payload.subtitle
+                    }
                     content.body = payload.body
                     content.sound = .default
-                    content.userInfo = ["sessionId": sessionId.uuidString]
+                    content.userInfo = userInfo
 
                     let request = UNNotificationRequest(
-                        identifier: "mochi-turn-\(sessionId.uuidString)-\(UUID().uuidString)",
+                        identifier: identifier,
                         content: content,
                         trigger: nil
                     )
                     center.add(request) { error in
-                        if error != nil {
-                            self?.sendViaAppleScript(
-                                title: payload.title,
-                                subtitle: payload.subtitle,
-                                body: payload.body
-                            )
+                        if let error {
+                            print("[NotificationManager] UNUserNotificationCenter add failed: \(error.localizedDescription)")
+                            Task { @MainActor in
+                                self?.presentAppleScriptNotification(payload: payload)
+                            }
+                        }
+                    }
+                }
+
+                if status == .authorized || status == .provisional {
+                    deliverNative()
+                } else if status == .notDetermined {
+                    Task { @MainActor in
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
+                    center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+                        if let error {
+                            print("[NotificationManager] requestAuthorization error: \(error.localizedDescription)")
+                        }
+                        if granted {
+                            deliverNative()
+                        } else {
+                            Task { @MainActor in
+                                self?.presentAppleScriptNotification(payload: payload)
+                            }
                         }
                     }
                 } else {
-                    self?.sendViaAppleScript(
-                        title: payload.title,
-                        subtitle: payload.subtitle,
-                        body: payload.body
-                    )
+                    print("[NotificationManager] Authorization status: \(status.rawValue), using AppleScript fallback")
+                    Task { @MainActor in
+                        self?.presentAppleScriptNotification(payload: payload)
+                    }
                 }
             }
         } else {
-            sendViaAppleScript(
-                title: payload.title,
-                subtitle: payload.subtitle,
-                body: payload.body
-            )
+            presentAppleScriptNotification(payload: payload)
         }
     }
 
@@ -109,7 +159,7 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             .replacingOccurrences(of: "\r\n", with: " ")
             .replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let effectiveSessionTitle = cleanTitle.isEmpty ? "新对话" : cleanTitle
+        let effectiveSessionTitle = cleanTitle.isEmpty ? L10n.t("新对话", "New Chat") : cleanTitle
 
         let collapsedSummary = summary
             .replacingOccurrences(of: "\r\n", with: " ")
@@ -120,7 +170,9 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
 
         let truncatedBody: String
         if collapsedSummary.isEmpty {
-            truncatedBody = isError ? "Agent 执行过程中遇到错误" : "Agent 已完成当前任务"
+            truncatedBody = isError
+                ? L10n.t("Agent 执行过程中遇到错误", "Agent encountered an error")
+                : L10n.t("Agent 已完成当前任务", "Agent finished the current task")
         } else if collapsedSummary.count > 120 {
             truncatedBody = String(collapsedSummary.prefix(120)) + "…"
         } else {
@@ -128,9 +180,36 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         }
 
         return NotificationPayload(
-            title: isError ? "Mochi · 任务失败" : "Mochi · 任务已完成",
+            title: isError ? L10n.t("任务执行失败", "Task Failed") : L10n.t("任务已完成", "Task Completed"),
             subtitle: effectiveSessionTitle,
             body: truncatedBody
+        )
+    }
+
+    public static func buildTerminalNotificationContent(
+        tabTitle: String,
+        processName: String
+    ) -> NotificationPayload {
+        let cleanTabTitle = tabTitle
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let cleanProcess = processName
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let title = cleanTabTitle.isEmpty
+            ? L10n.t("终端任务已完成", "Terminal Task Completed")
+            : L10n.t("\(cleanTabTitle) · 已完成", "\(cleanTabTitle) · Done")
+        let body = cleanProcess.isEmpty
+            ? L10n.t("命令已执行完成，点击返回终端", "Command finished. Click to return to terminal")
+            : L10n.t("\(cleanProcess) 已执行完成，点击查看输出", "\(cleanProcess) finished. Click to view output")
+        return NotificationPayload(
+            title: title,
+            subtitle: "",
+            body: body
         )
     }
 
@@ -142,22 +221,45 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             .replacingOccurrences(of: "\n", with: " ")
     }
 
-    private nonisolated func sendViaAppleScript(title: String, subtitle: String, body: String) {
-        let escapedTitle = Self.escapeAppleScriptString(title)
-        let escapedSubtitle = Self.escapeAppleScriptString(subtitle)
-        let escapedBody = Self.escapeAppleScriptString(body)
-        let script = "display notification \"\(escapedBody)\" with title \"\(escapedTitle)\" subtitle \"\(escapedSubtitle)\" sound name \"Glass\""
+    /// Delivers a notification through macOS Notification Center via AppleScript.
+    /// Used when `UNUserNotificationCenter` is unavailable or unauthorized.
+    private func presentAppleScriptNotification(payload: NotificationPayload) {
+        let title = Self.escapeAppleScriptString(payload.title)
+        let body = Self.escapeAppleScriptString(payload.body)
+        let script: String
+        if payload.subtitle.isEmpty {
+            script = "display notification \"\(body)\" with title \"\(title)\""
+        } else {
+            let subtitle = Self.escapeAppleScriptString(payload.subtitle)
+            script = "display notification \"\(body)\" with title \"\(title)\" subtitle \"\(subtitle)\""
+        }
 
-        DispatchQueue.global(qos: .utility).async {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = ["-e", script]
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            do {
-                try process.run()
-                process.waitUntilExit()
-            } catch {}
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", script]
+        do {
+            try process.run()
+        } catch {
+            print("[NotificationManager] osascript fallback failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func handleNotificationActivation(userInfo: [AnyHashable: Any]) {
+        if (userInfo["kind"] as? String) == "terminal" {
+            let tabId = userInfo["terminalTabId"] as? String
+            let state = AgentState.shared
+            state.showSettings = false
+            state.showUserCenter = false
+            state.showExtensionCenter = false
+            state.isExpanded = true
+            NotificationCenter.default.post(name: .notchOpenTerminalTab, object: tabId)
+        } else if let sessionIdString = userInfo["sessionId"] as? String,
+                  let sessionUUID = UUID(uuidString: sessionIdString) {
+            let state = AgentState.shared
+            state.isExpanded = true
+            if state.chatSessions.contains(where: { $0.id == sessionUUID }) {
+                state.openSession(sessionUUID)
+            }
         }
     }
 
@@ -176,15 +278,9 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let sessionIdString = response.notification.request.content.userInfo["sessionId"] as? String
-        if let sessionIdString, let sessionUUID = UUID(uuidString: sessionIdString) {
-            Task { @MainActor in
-                let state = AgentState.shared
-                state.isExpanded = true
-                if state.chatSessions.contains(where: { $0.id == sessionUUID }) {
-                    state.openSession(sessionUUID)
-                }
-            }
+        let userInfo = response.notification.request.content.userInfo
+        Task { @MainActor in
+            NotificationManager.shared.handleNotificationActivation(userInfo: userInfo)
         }
         completionHandler()
     }

@@ -22,7 +22,7 @@ public struct ConversationListView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if sessions.isEmpty {
-                Text("还没有对话。在下方输入指令开始")
+                Text(L10n.t("还没有对话。在下方输入指令开始", "No conversations yet. Type a prompt below to start"))
                     .font(.system(size: 12))
                     .foregroundStyle(Color.white.opacity(0.32))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -68,7 +68,7 @@ public struct ConversationListView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("删除", role: .destructive) {
+            Button(L10n.t("删除", "Delete"), role: .destructive) {
                 onDelete(session.id)
             }
         }
@@ -76,9 +76,9 @@ public struct ConversationListView: View {
 
     private func relativeTime(_ date: Date) -> String {
         let seconds = Int(Date().timeIntervalSince(date))
-        if seconds < 60 { return "刚刚" }
-        if seconds < 3600 { return "\(seconds / 60) 分钟前" }
-        if seconds < 86_400 { return "\(seconds / 3600) 小时前" }
-        return "\(seconds / 86_400) 天前"
+        if seconds < 60 { return L10n.t("刚刚", "Just now") }
+        if seconds < 3600 { return L10n.t("\(seconds / 60) 分钟前", "\(seconds / 60)m ago") }
+        if seconds < 86_400 { return L10n.t("\(seconds / 3600) 小时前", "\(seconds / 3600)h ago") }
+        return L10n.t("\(seconds / 86_400) 天前", "\(seconds / 86_400)d ago")
     }
 }

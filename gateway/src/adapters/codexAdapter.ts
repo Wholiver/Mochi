@@ -1,4 +1,5 @@
 import { spawn, ChildProcess } from 'child_process';
+import { t } from '../i18n.js';
 import * as readline from 'readline';
 import { BaseAgentAdapter, AgentAdapterOptions, PromptOptions } from './base.js';
 import { PtyMultiplexer, PtyInstance, stripAnsi } from '../multiplexer/pty.js';
@@ -8,6 +9,7 @@ import {
   CodexJsonEmit,
   filterCliNoiseChunk,
 } from './cliOutputFilter.js';
+import { extractPromptReferences, formatPromptReferenceHints } from '../discovery/slashCatalog.js';
 
 export interface CodexAdapterOptions extends AgentAdapterOptions {
   ptyMultiplexer?: PtyMultiplexer;
@@ -442,7 +444,7 @@ export class CodexAdapter extends BaseAgentAdapter {
         ? String(params.command || params.reason || 'Shell command')
         : String(params.grantRoot || params.reason || 'Apply file changes');
       const reason = String(
-        params.reason || (isCmd ? 'Codex 请求执行命令需要确认' : 'Codex 请求修改工作区外文件需要确认')
+        params.reason || (isCmd ? t('Codex 请求执行命令需要确认', 'Codex requests confirmation to run a command') : t('Codex 请求修改工作区外文件需要确认', 'Codex requests confirmation to edit files outside the workspace'))
       );
       this.appPendingApprovals.set(confId, (approved, extra) => {
         const decision = !approved
@@ -465,9 +467,9 @@ export class CodexAdapter extends BaseAgentAdapter {
         command,
         reason,
         options: [
-          { id: 'allow_once', label: '允许', kind: 'allow_once' },
-          { id: 'allow_session', label: '本会话始终允许', kind: 'allow_always' },
-          { id: 'reject', label: '拒绝', kind: 'reject_once' },
+          { id: 'allow_once', label: t('允许', 'Allow'), kind: 'allow_once' },
+          { id: 'allow_session', label: t('本会话始终允许', 'Always Allow in Session'), kind: 'allow_always' },
+          { id: 'reject', label: t('拒绝', 'Deny'), kind: 'reject_once' },
         ],
       });
       return;
@@ -487,7 +489,7 @@ export class CodexAdapter extends BaseAgentAdapter {
         type: 'needs_confirm',
         confirmationId: confId,
         command,
-        reason: String(params.reason || 'Codex 需要确认'),
+        reason: String(params.reason || t('Codex 需要确认', 'Codex needs confirmation')),
       });
       return;
     }
@@ -508,7 +510,7 @@ export class CodexAdapter extends BaseAgentAdapter {
         type: 'needs_confirm',
         confirmationId: confId,
         command: String(params.reason || 'Additional permissions'),
-        reason: String(params.reason || 'Codex 请求额外权限'),
+        reason: String(params.reason || t('Codex 请求额外权限', 'Codex requests additional permissions')),
       });
       return;
     }
@@ -548,8 +550,8 @@ export class CodexAdapter extends BaseAgentAdapter {
         confirmationId: confId,
         kind: 'ask',
         tool: 'AskUserQuestion',
-        command: questions[0]?.question || 'Codex 需要你的输入',
-        reason: questions[0]?.header || '请选择或输入回答',
+        command: questions[0]?.question || t('Codex 需要你的输入', 'Codex needs your input'),
+        reason: questions[0]?.header || t('请选择或输入回答', 'Select or enter your answer'),
         questions,
       });
       return;
@@ -589,7 +591,7 @@ export class CodexAdapter extends BaseAgentAdapter {
         this.completeThinkingIfActive();
         this.onEvent({
           type: 'plan_update',
-          title: '实施计划',
+          title: t('实施计划', 'Implementation Plan'),
           content: this.planBuffer,
           isComplete: false,
         });
@@ -616,7 +618,7 @@ export class CodexAdapter extends BaseAgentAdapter {
           });
           this.onEvent({
             type: 'plan_update',
-            title: '实施步骤',
+            title: t('实施步骤', 'Implementation Steps'),
             explanation: typeof params.explanation === 'string' ? params.explanation : undefined,
             steps,
           });
@@ -697,7 +699,7 @@ export class CodexAdapter extends BaseAgentAdapter {
             this.planBuffer = item.text;
             this.onEvent({
               type: 'plan_update',
-              title: '实施计划',
+              title: t('实施计划', 'Implementation Plan'),
               content: item.text,
               isComplete: true,
             });
@@ -987,6 +989,31 @@ export class CodexAdapter extends BaseAgentAdapter {
             }
           : undefined;
 
+      const {
+        prompt: rewrittenPrompt,
+        matchedSkills,
+        matchedPlugins,
+        matchedMcps,
+      } = extractPromptReferences(promptText, this.providerId || 'codex', this.cwd, {
+        skillRewritePrefix: '$',
+      });
+      const normalizedPrompt =
+        rewrittenPrompt +
+        formatPromptReferenceHints({
+          plugins: matchedPlugins,
+          mcps: matchedMcps,
+          includeSkills: false,
+        });
+
+      const turnInput: Array<Record<string, unknown>> = [
+        { type: 'text', text: normalizedPrompt },
+        ...matchedSkills.map((skill) => ({
+          type: 'skill',
+          name: skill.name,
+          path: skill.path,
+        })),
+      ];
+
       return new Promise<void>((resolve) => {
         if (this.turnResolve) {
           const prevResolve = this.turnResolve;
@@ -999,7 +1026,7 @@ export class CodexAdapter extends BaseAgentAdapter {
           'turn/start',
           {
             threadId: this.appThreadId,
-            input: [{ type: 'text', text: promptText }],
+            input: turnInput,
             ...(parsed.approvalPolicy ? { approvalPolicy: parsed.approvalPolicy } : {}),
             ...(parsed.approvalsReviewer ? { approvalsReviewer: parsed.approvalsReviewer } : {}),
             ...(sandboxPolicy ? { sandboxPolicy } : {}),

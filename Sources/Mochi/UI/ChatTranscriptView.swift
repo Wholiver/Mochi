@@ -38,7 +38,7 @@ public struct NativeCodeBlockView: View {
                     HStack(spacing: 4) {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                             .font(.system(size: 9.5, weight: .semibold))
-                        Text(copied ? "已复制" : "复制代码")
+                        Text(copied ? L10n.t("已复制", "Copied") : L10n.t("复制代码", "Copy"))
                             .font(OpenCodeTheme.Typography.micro)
                     }
                     .foregroundStyle(copied ? Color.green : Color.white.opacity(0.65))
@@ -100,7 +100,7 @@ public struct ThinkingAccordionView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color(red: 0.99, green: 0.78, blue: 0.35))
 
-                    Text("思考与推理过程")
+                    Text(L10n.t("思考与推理过程", "Thinking & Reasoning"))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color(red: 0.99, green: 0.88, blue: 0.65))
 
@@ -128,7 +128,7 @@ public struct ThinkingAccordionView: View {
                 Divider()
                     .background(Color(red: 0.99, green: 0.78, blue: 0.35).opacity(0.15))
 
-                Text(content)
+                Text(thinkingAttributedText(content, singleLine: false))
                     .font(.system(size: 11.5, weight: .regular))
                     .foregroundStyle(Color.white.opacity(0.68))
                     .lineSpacing(3)
@@ -193,7 +193,7 @@ public struct NativeToolCardView: View {
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Color.white.opacity(0.88))
 
-                    Text(isError ? "执行失败" : "执行成功")
+                    Text(isError ? L10n.t("执行失败", "Failed") : L10n.t("执行成功", "Succeeded"))
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(isError ? Color.red : Color.green.opacity(0.85))
                         .padding(.horizontal, 5)
@@ -394,10 +394,10 @@ public struct ChatTranscriptView: View {
                             Image(systemName: "bubble.left.and.text.bubble.right")
                                 .font(.system(size: 20, weight: .light))
                                 .foregroundStyle(Color.white.opacity(0.24))
-                            Text("开始一段新对话")
+                            Text(L10n.t("开始一段新对话", "Start a new conversation"))
                                 .font(OpenCodeTheme.Typography.bodyMedium)
                                 .foregroundStyle(Color.white.opacity(0.55))
-                            Text("在下方输入需求开始对话")
+                            Text(L10n.t("在下方输入需求开始对话", "Type your request below to get started"))
                                 .font(OpenCodeTheme.Typography.ui)
                                 .foregroundStyle(Color.white.opacity(0.32))
                         }
@@ -443,7 +443,7 @@ public struct ChatTranscriptView: View {
                                             .font(OpenCodeTheme.Typography.uiSemibold)
                                             .foregroundStyle(Color.white.opacity(0.86))
 
-                                        Text("完整方案")
+                                        Text(L10n.t("完整方案", "Full Plan"))
                                             .font(OpenCodeTheme.Typography.micro)
                                             .foregroundStyle(Color.white.opacity(0.45))
 
@@ -493,7 +493,7 @@ public struct ChatTranscriptView: View {
                                             .foregroundStyle(Color.white.opacity(0.55))
                                             .frame(width: 14, alignment: .center)
 
-                                        Text("文件改动 (\(state.activeDiffs.count))")
+                                        Text(L10n.t("文件改动 (\(state.activeDiffs.count))", "File Changes (\(state.activeDiffs.count))"))
                                             .font(OpenCodeTheme.Typography.uiSemibold)
                                             .foregroundStyle(Color.white.opacity(0.86))
 
@@ -635,7 +635,7 @@ private struct TranscriptRowView: View {
         if message.isNarration {
             EmptyView()
         } else if message.role == "tool" {
-            NativeToolCardView(toolName: message.toolName ?? "工具调用", content: message.content, isError: message.isError)
+            NativeToolCardView(toolName: message.toolName ?? L10n.t("工具调用", "Tool Call"), content: message.content, isError: message.isError)
         } else {
             MessageBubble(message: message, isThinking: isThinking, canRollback: canRollback)
         }
@@ -790,11 +790,11 @@ private func formatWorkDuration(_ seconds: Double) -> String {
     if s >= 60 {
         let mins = Int(s) / 60
         let rem = Int(s) % 60
-        return rem > 0 ? "\(mins) 分 \(rem) 秒" : "\(mins) 分钟"
+        return rem > 0 ? L10n.t("\(mins) 分 \(rem) 秒", "\(mins)m \(rem)s") : L10n.t("\(mins) 分钟", "\(mins)m")
     } else if s >= 10 {
-        return "\(Int(round(s))) 秒"
+        return L10n.t("\(Int(round(s))) 秒", "\(Int(round(s)))s")
     } else {
-        return String(format: "%.1f 秒", s)
+        return L10n.t(String(format: "%.1f 秒", s), String(format: "%.1fs", s))
     }
 }
 
@@ -802,7 +802,7 @@ private func summarizeWhatWasDone(phases: [ChatMessage]) -> String {
     let allTools = phases.flatMap(\.toolCalls)
     if allTools.isEmpty {
         let hasThinking = phases.contains(where: { $0.thinking != nil && !($0.thinking?.content.isEmpty ?? true) })
-        return hasThinking ? "完成思考与规划" : "完成处理"
+        return hasThinking ? L10n.t("完成思考与规划", "Completed thinking & planning") : L10n.t("完成处理", "Completed")
     }
 
     var cmdCount = 0
@@ -830,14 +830,14 @@ private func summarizeWhatWasDone(phases: [ChatMessage]) -> String {
     }
 
     var parts: [String] = []
-    if cmdCount > 0 { parts.append("执行 \(cmdCount) 个命令") }
-    if readCount > 0 { parts.append("读取 \(readCount) 个文件") }
-    if editCount > 0 { parts.append("修改 \(editCount) 个文件") }
-    if searchCount > 0 { parts.append("搜索 \(searchCount) 次") }
-    if webCount > 0 { parts.append("联网查询 \(webCount) 次") }
-    if otherCount > 0 { parts.append("调用 \(otherCount) 个工具") }
+    if cmdCount > 0 { parts.append(L10n.t("执行 \(cmdCount) 个命令", "Ran \(cmdCount) command(s)")) }
+    if readCount > 0 { parts.append(L10n.t("读取 \(readCount) 个文件", "Read \(readCount) file(s)")) }
+    if editCount > 0 { parts.append(L10n.t("修改 \(editCount) 个文件", "Edited \(editCount) file(s)")) }
+    if searchCount > 0 { parts.append(L10n.t("搜索 \(searchCount) 次", "\(searchCount) search(es)")) }
+    if webCount > 0 { parts.append(L10n.t("联网查询 \(webCount) 次", "\(webCount) web lookup(s)")) }
+    if otherCount > 0 { parts.append(L10n.t("调用 \(otherCount) 个工具", "Used \(otherCount) tool(s)")) }
 
-    return parts.prefix(3).joined(separator: "、")
+    return parts.prefix(3).joined(separator: L10n.t("、", ", "))
 }
 
 /// 前端状态 1：运行中（无边框流光翻牌器）
@@ -860,6 +860,29 @@ private func cleanToolSummary(_ raw: String) -> String {
     return trimmed
 }
 
+private func thinkingAttributedText(_ raw: String, singleLine: Bool) -> AttributedString {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return AttributedString("") }
+
+    // Separate adjacent Codex reasoning summary headings (`**...****...**`) so Markdown parses each bold span cleanly.
+    let separated = trimmed.replacingOccurrences(
+        of: "****",
+        with: singleLine ? "** · **" : "**\n\n**"
+    )
+    let normalized = singleLine
+        ? separated
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        : separated
+
+    let options = AttributedString.MarkdownParsingOptions(
+        interpretedSyntax: .inlineOnlyPreservingWhitespace
+    )
+    return (try? AttributedString(markdown: normalized, options: options))
+        ?? AttributedString(normalized)
+}
+
 /// 单条思考步骤行（默认单行折叠，与工具调用行保持一致的极简齐平风格）
 private struct CodexThinkingRow: View {
     let thinking: ThinkingProcess
@@ -869,11 +892,12 @@ private struct CodexThinkingRow: View {
         thinking.content.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var singleLinePreview: String {
-        cleanText
-            .replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+    private var singleLinePreview: AttributedString {
+        thinkingAttributedText(cleanText, singleLine: true)
+    }
+
+    private var expandedAttributedText: AttributedString {
+        thinkingAttributedText(cleanText, singleLine: false)
     }
 
     var body: some View {
@@ -890,11 +914,11 @@ private struct CodexThinkingRow: View {
                             .foregroundStyle(Color.white.opacity(0.48))
                             .frame(width: 13, alignment: .center)
 
-                        Text("思考")
+                        Text(L10n.t("思考", "Thinking"))
                             .font(OpenCodeTheme.Typography.uiMedium)
                             .foregroundStyle(Color.white.opacity(0.68))
 
-                        if !isExpanded, !singleLinePreview.isEmpty {
+                        if !isExpanded, !cleanText.isEmpty {
                             Text(singleLinePreview)
                                 .font(OpenCodeTheme.Typography.ui)
                                 .foregroundStyle(Color.white.opacity(0.38))
@@ -916,7 +940,7 @@ private struct CodexThinkingRow: View {
 
                 if isExpanded {
                     ScrollView(.vertical, showsIndicators: true) {
-                        Text(cleanText)
+                        Text(expandedAttributedText)
                             .font(OpenCodeTheme.Typography.ui)
                             .foregroundStyle(Color.white.opacity(0.54))
                             .lineSpacing(3.5)
@@ -995,7 +1019,7 @@ private struct CodexToolCallRow: View {
                     Spacer(minLength: 6)
 
                     if tool.status == "running" {
-                        Text("执行中")
+                        Text(L10n.t("执行中", "Running"))
                             .font(OpenCodeTheme.Typography.microMono)
                             .foregroundStyle(Color.white.opacity(0.65))
                     } else if tool.duration > 0 {
@@ -1049,7 +1073,7 @@ private struct ParsedErrorInfo {
 
     static func parse(_ content: String) -> ParsedErrorInfo {
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        var title = "执行失败"
+        var title = L10n.t("执行失败", "Execution Failed")
         var payload = trimmed
 
         if let colonRange = trimmed.range(of: ":") {
@@ -1107,7 +1131,7 @@ private struct ErrorCardView: View {
                             showRawDetails.toggle()
                         }
                     } label: {
-                        Text(showRawDetails ? "收起详情" : "详情")
+                        Text(showRawDetails ? L10n.t("收起详情", "Hide Details") : L10n.t("详情", "Details"))
                             .font(OpenCodeTheme.Typography.micro)
                             .foregroundStyle(Color.white.opacity(0.45))
                     }
@@ -1217,15 +1241,15 @@ private struct AssistantTurnView: View {
                 if isLiveTurn && !hasWorkProcess && finalContentIndex == nil {
                     HStack(spacing: 7) {
                         AgentSpinnerGlyph(isAnimating: true, color: .white, restingOpacity: 0.75)
-                        ShimmerText("正在思考与规划...")
+                        ShimmerText(L10n.t("正在思考与规划...", "Thinking & planning..."))
                     }
                     .frame(height: 22, alignment: .leading)
                 } else {
                     if hasWorkProcess {
                         processSummaryPill(
                             text: isLiveTurn
-                                ? "正在工作 · \(summarizeWhatWasDone(phases: messages))"
-                                : "工作了 \(formatWorkDuration(totalWorkDuration)) · \(summarizeWhatWasDone(phases: messages))",
+                                ? L10n.t("正在工作 · \(summarizeWhatWasDone(phases: messages))", "Working · \(summarizeWhatWasDone(phases: messages))")
+                                : L10n.t("工作了 \(formatWorkDuration(totalWorkDuration)) · \(summarizeWhatWasDone(phases: messages))", "Worked for \(formatWorkDuration(totalWorkDuration)) · \(summarizeWhatWasDone(phases: messages))"),
                             isLive: isLiveTurn
                         )
 
@@ -1554,7 +1578,7 @@ private struct MessageBubble: View {
                             HStack(spacing: 4) {
                                 Image(systemName: "arrow.uturn.backward")
                                     .font(.system(size: 10, weight: .medium))
-                                Text("撤回")
+                                Text(L10n.t("撤回", "Undo"))
                                     .font(OpenCodeTheme.Typography.micro)
                             }
                             .foregroundStyle(Color.white.opacity(isHoveringUserRow ? 0.72 : 0.30))
@@ -1564,7 +1588,7 @@ private struct MessageBubble: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(state.isRollingBack)
-                        .help("安全回滚到上一条对话")
+                        .help(L10n.t("安全回滚到上一条对话", "Safely roll back to the previous turn"))
                     }
                 } else {
                     assistantBubble
@@ -1591,9 +1615,8 @@ private struct MessageBubble: View {
             ForEach(segments) { segment in
                 switch segment {
                 case .text(let text, _):
-                    Text(LocalizedStringKey(text))
+                    Text(styledUserText(text))
                         .font(OpenCodeTheme.Typography.body)
-                        .foregroundStyle(Color.white.opacity(0.95))
                         .lineSpacing(3.5)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1611,6 +1634,58 @@ private struct MessageBubble: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.11), lineWidth: 0.8)
         )
+    }
+
+    private func styledUserText(_ text: String) -> AttributedString {
+        var attributed = AttributedString(text)
+        attributed.foregroundColor = Color.white.opacity(0.95)
+
+        let nsText = text as NSString
+        guard let regex = try? NSRegularExpression(pattern: #"(?:^|(?<=\s))[\/@][A-Za-z0-9._:-]+(?=$|\s)"#) else {
+            return attributed
+        }
+        let catalog = AgentState.shared.slashCatalogItems
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
+        for match in matches {
+            guard let swiftRange = Range(match.range, in: text),
+                  let attrRange = Range(swiftRange, in: attributed) else { continue }
+            let token = String(text[swiftRange])
+            let isAtToken = token.hasPrefix("@")
+            let bareName = String(token.dropFirst())
+            let matchedItem = catalog.first { item in
+                let nameMatches = item.name == bareName
+                    || item.insertText.trimmingCharacters(in: .whitespacesAndNewlines) == token
+                guard nameMatches else { return false }
+                return isAtToken
+                    ? (item.category == .plugin || item.category == .mcp)
+                    : (item.category == .skill || item.category == .command)
+            }
+            let color: Color?
+            if let item = matchedItem {
+                color = slashCategoryColor(item.category)
+            } else if catalog.isEmpty && !isAtToken {
+                color = slashCategoryColor(.skill)
+            } else {
+                color = nil
+            }
+            if let color {
+                attributed[attrRange].foregroundColor = color
+            }
+        }
+        return attributed
+    }
+
+    private func slashCategoryColor(_ category: SlashItemCategory) -> Color {
+        switch category {
+        case .skill:
+            return Color(red: 0.898, green: 0.663, blue: 0.369)
+        case .plugin:
+            return Color(red: 0.898, green: 0.753, blue: 0.482)
+        case .mcp:
+            return Color(red: 0.475, green: 0.722, blue: 1.0)
+        case .command:
+            return Color.white.opacity(0.72)
+        }
     }
 
     @ViewBuilder
@@ -1760,7 +1835,7 @@ private struct ThinkingBubble: View {
     var body: some View {
         HStack(spacing: 6) {
             AgentSpinnerGlyph()
-            ShimmerText("正在思考与规划...")
+            ShimmerText(L10n.t("正在思考与规划...", "Thinking & planning..."))
             Spacer(minLength: 0)
         }
         .frame(height: 22, alignment: .leading)

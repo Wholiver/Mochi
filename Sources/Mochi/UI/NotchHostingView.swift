@@ -175,8 +175,11 @@ public final class NotchHostingView<Content: View>: NSHostingView<Content> {
         }
 
         let metrics = NotchScreenMetrics(screen: NSScreen.notchScreen)
-        let effectiveClosedWidth = metrics.hasPhysicalNotch ? metrics.closedWidth : closedWidth
-        let effectiveClosedHeight = metrics.hasPhysicalNotch ? metrics.closedHeight : closedHeight
+        let baseClosedWidth = metrics.hasPhysicalNotch ? metrics.closedWidth : closedWidth
+        let baseClosedHeight = metrics.hasPhysicalNotch ? metrics.closedHeight : closedHeight
+        let bannerSize = AgentState.shared.compactNotchSize
+        let effectiveClosedWidth = bannerSize.width > 0 ? max(baseClosedWidth, bannerSize.width) : baseClosedWidth
+        let effectiveClosedHeight = bannerSize.height > 0 ? max(baseClosedHeight, bannerSize.height) : baseClosedHeight
 
         let currentWidth = isExpanded ? openWidth : effectiveClosedWidth
         let currentHeight = isExpanded ? openHeight : effectiveClosedHeight
@@ -394,7 +397,8 @@ public final class NotchHostingView<Content: View>: NSHostingView<Content> {
     // MARK: - Native AppKit Hover Expand Fallback
 
     private func checkNativeHover(windowPoint: NSPoint) {
-        guard !shouldSuppressClosedTriggersInFullScreen else {
+        guard !shouldSuppressClosedTriggersInFullScreen,
+              AgentState.shared.activeNotchMessage == nil else {
             cancelNativeHoverExpand()
             return
         }

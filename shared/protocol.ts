@@ -890,7 +890,8 @@ export type PtyClientFrame =
 export type PtyServerFrame =
   | { type: 'output'; data: string }
   | { type: 'replay'; data: string }
-  | { type: 'exit'; exitCode: number; signal?: string };
+  | { type: 'exit'; exitCode: number; signal?: string }
+  | { type: 'status'; state: 'idle' | 'busy'; processName?: string };
 
 // ============================================================================
 // 8. Telemetry & Heatmap Protocol
@@ -976,4 +977,124 @@ export interface WorktreeDiff {
   sessionId: string;
   files: WorktreeDiffFile[];
   unifiedDiff: string;
+}
+
+// ============================================================================
+// 11. Slash Command / Skill / Plugin / MCP Catalog
+// ============================================================================
+
+export type SlashItemCategory = 'skill' | 'plugin' | 'mcp' | 'command';
+
+export interface SlashCatalogItem {
+  id: string;
+  name: string;
+  description: string;
+  category: SlashItemCategory;
+  insertText: string;
+  source?: string;
+  enabled?: boolean;
+}
+
+export interface SlashCatalogResponse {
+  agentId: string;
+  cwd?: string;
+  items: SlashCatalogItem[];
+}
+
+// ============================================================================
+// 12. Extension (Skill / Plugin / MCP) Catalog & Installer
+// ============================================================================
+
+export type ExtensionCategory = 'skill' | 'plugin' | 'mcp';
+export type ExtensionScope = 'user' | 'project';
+
+export interface AgentExtensionCapabilities {
+  agentId: string;
+  supportsSkill: boolean;
+  supportsPlugin: boolean;
+  supportsMcp: boolean;
+  supportsProjectScope: boolean;
+  pluginNote?: string;
+  skillFormat: string;
+  mcpFormat: string;
+  pluginFormat?: string;
+}
+
+export interface InstalledExtensionItem {
+  id: string;
+  name: string;
+  description: string;
+  category: ExtensionCategory;
+  scope: ExtensionScope;
+  source: string;
+  location?: string;
+  removable: boolean;
+}
+
+export interface InstallableMcpSpec {
+  transport: 'stdio' | 'http' | 'sse';
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  url?: string;
+  headers?: Record<string, string>;
+  bearerTokenEnvVar?: string;
+}
+
+export interface CatalogExtensionItem {
+  id: string;
+  name: string;
+  description: string;
+  category: ExtensionCategory;
+  source: string;
+  repository?: string;
+  homepage?: string;
+  author?: string;
+  iconUrl?: string;
+  installed: boolean;
+  /** For skills: GitHub `owner/repo` or `owner/repo@skill` */
+  skillSource?: string;
+  /** For plugins: agent-specific package/plugin spec */
+  pluginSpec?: string;
+  /** For MCP: structured server config */
+  mcpSpec?: InstallableMcpSpec;
+}
+
+export interface ExtensionCatalogResponse {
+  agentId: string;
+  cwd?: string;
+  capabilities: AgentExtensionCapabilities;
+  installed: InstalledExtensionItem[];
+  catalog: CatalogExtensionItem[];
+  nextCursor?: string;
+  nextSkillPage?: number;
+  totalSkills?: number;
+  nextPluginPage?: number;
+}
+
+export interface ExtensionInstallRequest {
+  agentId: string;
+  category: ExtensionCategory;
+  scope?: ExtensionScope;
+  cwd?: string;
+  id: string;
+  name?: string;
+  description?: string;
+  skillSource?: string;
+  pluginSpec?: string;
+  mcpSpec?: InstallableMcpSpec;
+}
+
+export interface ExtensionUninstallRequest {
+  agentId: string;
+  category: ExtensionCategory;
+  scope?: ExtensionScope;
+  cwd?: string;
+  id: string;
+}
+
+export interface ExtensionActionResponse {
+  ok: boolean;
+  message: string;
+  item?: InstalledExtensionItem;
 }

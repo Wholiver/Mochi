@@ -15,7 +15,7 @@ public struct SafetyPromptView: View {
                     .foregroundColor(Color(red: 1.0, green: 0.76, blue: 0.2))
                     .font(.system(size: 13, weight: .bold))
 
-                Text("安全拦截验证")
+                Text(L10n.t("安全拦截验证", "Security Verification"))
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(.white)
 
@@ -64,7 +64,7 @@ public struct SafetyPromptView: View {
                 Button(action: {
                     prompt.onReject()
                 }) {
-                    Text("取消拦截")
+                    Text(L10n.t("取消拦截", "Deny"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(Color.white.opacity(0.8))
                         .padding(.horizontal, 14)
@@ -82,7 +82,7 @@ public struct SafetyPromptView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "checkmark.shield")
                             .font(.system(size: 10, weight: .bold))
-                        Text("授权并执行")
+                        Text(L10n.t("授权并执行", "Approve & Run"))
                             .font(.system(size: 11, weight: .bold))
                     }
                     .foregroundColor(.black)

@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import {
   SseEvent,
   ChatRequestBody,
@@ -230,7 +231,10 @@ export class SessionManager {
         });
         onEvent({
           type: 'text_delta',
-          content: `⚠️ **${matchedAgent.name}** 当前未在本机安装或未配置到系统 PATH 中。\n\n当前系统检测到可用的 CLI Agent：\n${installedList || '（暂无可用 Agent）'}\n\n👉 请在右下角切换到已安装的 Agent（例如 **Claude Code**、**Codex CLI** 或 **OpenCode**）后继续对话。`,
+          content: t(
+            `⚠️ **${matchedAgent.name}** 当前未在本机安装或未配置到系统 PATH 中。\n\n当前系统检测到可用的 CLI Agent：\n${installedList || '（暂无可用 Agent）'}\n\n👉 请在右下角切换到已安装的 Agent（例如 **Claude Code**、**Codex CLI** 或 **OpenCode**）后继续对话。`,
+            `⚠️ **${matchedAgent.name}** is not installed or not in PATH.\n\nDetected available CLI Agents:\n${installedList || '(No available Agents)'}\n\n👉 Switch to an installed Agent (e.g. **Claude Code**, **Codex CLI**, or **OpenCode**) in the bottom-left selector to continue.`
+          ),
         });
         onEvent({ type: 'status', status: 'idle' });
         onEvent({ type: 'done' });
@@ -526,7 +530,7 @@ export class SessionManager {
       return {
         success: false,
         sessionId,
-        message: '会话未在网关激活（可能已重启）',
+        message: t('会话未在网关激活（可能已重启）', 'Session is not active on the gateway (it may have restarted)'),
       };
     }
 
@@ -539,7 +543,7 @@ export class SessionManager {
       return {
         success: false,
         sessionId,
-        message: '当前工作区未处于 Git 仓库中或没有可用的安全快照',
+        message: t('当前工作区未处于 Git 仓库中或没有可用的安全快照', 'Workspace is not a Git repository or has no safe snapshot'),
       };
     }
 
@@ -555,7 +559,7 @@ export class SessionManager {
       return {
         success: false,
         sessionId,
-        message: adapterRes.message || 'Agent 协议回滚失败',
+        message: adapterRes.message || t('Agent 协议回滚失败', 'Agent protocol rollback failed'),
       };
     }
 
@@ -565,7 +569,7 @@ export class SessionManager {
       return {
         success: false,
         sessionId,
-        message: restoreRes.error || '工作区文件快照恢复失败',
+        message: restoreRes.error || t('工作区文件快照恢复失败', 'Failed to restore workspace file snapshot'),
       };
     }
 

@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -550,7 +551,7 @@ export function buildConnectProviders(
 
   rows.push({
     id: 'other',
-    name: 'Other / 自定义 API',
+    name: t('Other / 自定义 API', 'Other / Custom API'),
     methods: ['other'],
     status: 'new',
     isCustom: true,
@@ -558,11 +559,11 @@ export function buildConnectProviders(
 
   let connectHint: string;
   if (!isAgentAvailable) {
-    connectHint = `未检测到 ${label} CLI，仅显示本地配置文件中的凭据`;
+    connectHint = t(`未检测到 ${label} CLI，仅显示本地配置文件中的凭据`, `${label} CLI not detected; showing local credentials only`);
   } else if (liveCatalog?.ok) {
-    connectHint = `实时读取自 ${label}：共 ${liveCatalog.providers.length} 个 Provider`;
+    connectHint = t(`实时读取自 ${label}：共 ${liveCatalog.providers.length} 个 Provider`, `Live from ${label}: ${liveCatalog.providers.length} providers`);
   } else {
-    connectHint = `未能从 ${label} 实时获取 Provider 目录，仅显示本地已配置凭据`;
+    connectHint = t(`未能从 ${label} 实时获取 Provider 目录，仅显示本地已配置凭据`, `Could not fetch live providers from ${label}; showing local credentials`);
   }
 
   return { connectProviders: rows, connectHint };
@@ -831,8 +832,8 @@ function buildClaudeSettings(settings: Record<string, any>): AgentEditableSettin
   return [
     {
       key: 'env.authVar',
-      label: '认证凭据变量',
-      description: '仅使用 API Key / 第三方代理端点时需要；官方订阅登录无需修改',
+      label: t('认证凭据变量', 'Auth Env Var'),
+      description: t('仅使用 API Key / 第三方代理端点时需要；官方订阅登录无需修改', 'Only needed for API Key / third-party endpoints; leave blank for official subscription'),
       kind: 'select',
       value: authEnvVar,
       choices: [
@@ -842,74 +843,74 @@ function buildClaudeSettings(settings: Record<string, any>): AgentEditableSettin
     },
     {
       key: 'permissions.defaultMode',
-      label: '默认权限模式',
-      description: '控制文件修改与命令执行的确认方式',
+      label: t('默认权限模式', 'Default Permission Mode'),
+      description: t('控制文件修改与命令执行的确认方式', 'Controls how file edits and commands are confirmed'),
       kind: 'select',
       value: defaultMode,
       choices: [
-        { value: '', label: '跟随 CLI 默认' },
-        { value: 'default', label: '默认 (每次询问)' },
-        { value: 'acceptEdits', label: '自动接受编辑 (acceptEdits)' },
-        { value: 'plan', label: '规划只读 (plan)' },
-        { value: 'dontAsk', label: '不主动询问 (dontAsk)' },
-        { value: 'bypassPermissions', label: '跳过权限检查 (bypass)' },
+        { value: '', label: t('跟随 CLI 默认', 'Follow CLI Default') },
+        { value: 'default', label: t('默认 (每次询问)', 'Default (Ask Every Time)') },
+        { value: 'acceptEdits', label: t('自动接受编辑 (acceptEdits)', 'Auto Accept Edits (acceptEdits)') },
+        { value: 'plan', label: t('规划只读 (plan)', 'Plan Read-Only (plan)') },
+        { value: 'dontAsk', label: t('不主动询问 (dontAsk)', 'Do Not Ask (dontAsk)') },
+        { value: 'bypassPermissions', label: t('跳过权限检查 (bypass)', 'Bypass Permissions (bypass)') },
       ],
     },
     {
       key: 'alwaysThinkingEnabled',
-      label: '始终开启思考',
-      description: '新会话默认启用扩展思考',
+      label: t('始终开启思考', 'Always Thinking'),
+      description: t('新会话默认启用扩展思考', 'Enable extended thinking by default in new sessions'),
       kind: 'toggle',
       value: settings.alwaysThinkingEnabled === true ? 'true' : 'false',
     },
     {
       key: 'autoCompactEnabled',
-      label: '自动压缩上下文',
-      description: '接近上下文上限时自动摘要压缩',
+      label: t('自动压缩上下文', 'Auto Compact Context'),
+      description: t('接近上下文上限时自动摘要压缩', 'Automatically summarize when approaching context limit'),
       kind: 'toggle',
       value: settings.autoCompactEnabled === false ? 'false' : 'true',
     },
     {
       key: 'language',
-      label: '回复语言',
-      description: '指定 Claude 回复使用的偏好语言',
+      label: t('回复语言', 'Response Language'),
+      description: t('指定 Claude 回复使用的偏好语言', 'Preferred language for Claude responses'),
       kind: 'select',
       value: language,
       choices: [
-        { value: '', label: '默认' },
-        { value: 'chinese', label: '中文 (chinese)' },
+        { value: '', label: t('默认', 'Default') },
+        { value: 'chinese', label: t('中文 (chinese)', 'Chinese (chinese)') },
         { value: 'english', label: 'English (english)' },
         { value: 'japanese', label: '日本語 (japanese)' },
       ],
     },
     {
       key: 'env.ANTHROPIC_DEFAULT_HAIKU_MODEL',
-      label: 'Haiku 模型',
-      description: '仅第三方端点需映射子任务模型名时填写；官方登录可留空',
+      label: t('Haiku 模型', 'Haiku Model'),
+      description: t('仅第三方端点需映射子任务模型名时填写；官方登录可留空', 'Optional model mapping for third-party endpoints; leave blank for official login'),
       kind: 'text',
       value: typeof env.ANTHROPIC_DEFAULT_HAIKU_MODEL === 'string' ? env.ANTHROPIC_DEFAULT_HAIKU_MODEL : '',
-      placeholder: '留空默认',
+      placeholder: t('留空默认', 'Leave blank for default'),
     },
     {
       key: 'env.ANTHROPIC_DEFAULT_SONNET_MODEL',
-      label: 'Sonnet 模型',
-      description: '仅第三方端点需映射 Sonnet 模型名时填写；官方登录可留空',
+      label: t('Sonnet 模型', 'Sonnet Model'),
+      description: t('仅第三方端点需映射 Sonnet 模型名时填写；官方登录可留空', 'Optional Sonnet model mapping for third-party endpoints; leave blank for official login'),
       kind: 'text',
       value: typeof env.ANTHROPIC_DEFAULT_SONNET_MODEL === 'string' ? env.ANTHROPIC_DEFAULT_SONNET_MODEL : '',
-      placeholder: '留空默认',
+      placeholder: t('留空默认', 'Leave blank for default'),
     },
     {
       key: 'env.ANTHROPIC_DEFAULT_OPUS_MODEL',
-      label: 'Opus 模型',
-      description: '仅第三方端点需映射 Opus 模型名时填写；官方登录可留空',
+      label: t('Opus 模型', 'Opus Model'),
+      description: t('仅第三方端点需映射 Opus 模型名时填写；官方登录可留空', 'Optional Opus model mapping for third-party endpoints; leave blank for official login'),
       kind: 'text',
       value: typeof env.ANTHROPIC_DEFAULT_OPUS_MODEL === 'string' ? env.ANTHROPIC_DEFAULT_OPUS_MODEL : '',
-      placeholder: '留空默认',
+      placeholder: t('留空默认', 'Leave blank for default'),
     },
     {
       key: 'env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
-      label: '禁用非必要流量',
-      description: '仅自定义/代理端点建议开启；官方登录可保持关闭',
+      label: t('禁用非必要流量', 'Disable Nonessential Traffic'),
+      description: t('仅自定义/代理端点建议开启；官方登录可保持关闭', 'Recommended for custom/proxy endpoints; keep off for official login'),
       kind: 'toggle',
       value: env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC === '1' || env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC === 'true' ? 'true' : 'false',
     },
@@ -924,8 +925,8 @@ function buildCodexSettings(text: string): AgentEditableSetting[] {
   return [
     {
       key: 'preferred_auth_method',
-      label: '认证方式',
-      description: '仅同时存在订阅与 API Key 时需指定；单一登录方式保持默认即可',
+      label: t('认证方式', 'Auth Method'),
+      description: t('仅同时存在订阅与 API Key 时需指定；单一登录方式保持默认即可', 'Only needed when both subscription and API Key exist'),
       kind: 'select',
       value: parseTomlTopValue(text, 'preferred_auth_method') || '',
       choices: [
@@ -936,8 +937,8 @@ function buildCodexSettings(text: string): AgentEditableSetting[] {
     },
     {
       key: 'wire_api',
-      label: '协议格式',
-      description: '仅配置自定义/第三方端点时需要；ChatGPT 订阅登录无需设置',
+      label: t('协议格式', 'Wire Protocol'),
+      description: t('仅配置自定义/第三方端点时需要；ChatGPT 订阅登录无需设置', 'Only for custom/third-party endpoints; not needed for ChatGPT subscription'),
       kind: 'select',
       value: wireApi,
       choices: [
@@ -948,89 +949,89 @@ function buildCodexSettings(text: string): AgentEditableSetting[] {
     },
     {
       key: 'approval_policy',
-      label: '审批策略',
-      description: '执行命令或修改文件前何时请求确认',
+      label: t('审批策略', 'Approval Policy'),
+      description: t('执行命令或修改文件前何时请求确认', 'When to ask confirmation before running commands or editing files'),
       kind: 'select',
       value: parseTomlTopValue(text, 'approval_policy') || '',
       choices: [
         { value: '', label: '跟随 CLI 默认' },
-        { value: 'on-request', label: '按需询问 (on-request)' },
-        { value: 'untrusted', label: '仅信任只读 (untrusted)' },
-        { value: 'on-failure', label: '失败时询问 (on-failure)' },
-        { value: 'never', label: '从不询问 (never)' },
+        { value: 'on-request', label: t('按需询问 (on-request)', 'On Request (on-request)') },
+        { value: 'untrusted', label: t('仅信任只读 (untrusted)', 'Untrusted (untrusted)') },
+        { value: 'on-failure', label: t('失败时询问 (on-failure)', 'On Failure (on-failure)') },
+        { value: 'never', label: t('从不询问 (never)', 'Never (never)') },
       ],
     },
     {
       key: 'sandbox_mode',
-      label: '沙盒模式',
-      description: '限制文件写入与系统命令的访问边界',
+      label: t('沙盒模式', 'Sandbox Mode'),
+      description: t('限制文件写入与系统命令的访问边界', 'Restricts file write and shell access boundaries'),
       kind: 'select',
       value: parseTomlTopValue(text, 'sandbox_mode') || '',
       choices: [
         { value: '', label: '跟随 CLI 默认' },
-        { value: 'read-only', label: '只读 (read-only)' },
-        { value: 'workspace-write', label: '工作区可写 (workspace-write)' },
-        { value: 'danger-full-access', label: '完全访问 (danger-full-access)' },
+        { value: 'read-only', label: t('只读 (read-only)', 'Read-Only (read-only)') },
+        { value: 'workspace-write', label: t('工作区可写 (workspace-write)', 'Workspace Write (workspace-write)') },
+        { value: 'danger-full-access', label: t('完全访问 (danger-full-access)', 'Full Access (danger-full-access)') },
       ],
     },
     {
       key: 'approvals_reviewer',
-      label: '审批方式',
-      description: '由用户手动确认或 Guardian 自动审查',
+      label: t('审批方式', 'Approval Reviewer'),
+      description: t('由用户手动确认或 Guardian 自动审查', 'Manual user confirmation or Guardian auto review'),
       kind: 'select',
       value: parseTomlTopValue(text, 'approvals_reviewer') || '',
       choices: [
         { value: '', label: '默认' },
-        { value: 'user', label: '人工审批 (user)' },
-        { value: 'auto_review', label: '自动审查 (auto_review)' },
+        { value: 'user', label: t('人工审批 (user)', 'User (user)') },
+        { value: 'auto_review', label: t('自动审查 (auto_review)', 'Auto Review (auto_review)') },
       ],
     },
     {
       key: 'web_search',
-      label: '联网搜索',
-      description: '控制 Codex 是否允许使用网页搜索工具',
+      label: t('联网搜索', 'Web Search'),
+      description: t('控制 Codex 是否允许使用网页搜索工具', 'Controls whether Codex can use web search'),
       kind: 'select',
       value: parseTomlTopValue(text, 'web_search') || '',
       choices: [
         { value: '', label: '默认' },
-        { value: 'cached', label: '缓存搜索 (cached)' },
-        { value: 'live', label: '实时搜索 (live)' },
-        { value: 'disabled', label: '禁用 (disabled)' },
+        { value: 'cached', label: t('缓存搜索 (cached)', 'Cached (cached)') },
+        { value: 'live', label: t('实时搜索 (live)', 'Live (live)') },
+        { value: 'disabled', label: t('禁用 (disabled)', 'Disabled (disabled)') },
       ],
     },
     {
       key: 'personality',
-      label: '交互风格',
-      description: '调整 Codex 回复的语气与详略程度',
+      label: t('交互风格', 'Personality'),
+      description: t('调整 Codex 回复的语气与详略程度', 'Adjusts tone and verbosity of Codex responses'),
       kind: 'select',
       value: parseTomlTopValue(text, 'personality') || '',
       choices: [
         { value: '', label: '默认' },
-        { value: 'pragmatic', label: '务实简洁 (pragmatic)' },
-        { value: 'friendly', label: '友好详细 (friendly)' },
-        { value: 'none', label: '无设定 (none)' },
+        { value: 'pragmatic', label: t('务实简洁 (pragmatic)', 'Pragmatic (pragmatic)') },
+        { value: 'friendly', label: t('友好详细 (friendly)', 'Friendly (friendly)') },
+        { value: 'none', label: t('无设定 (none)', 'None (none)') },
       ],
     },
     {
       key: 'model_auto_compact_token_limit',
-      label: '自动压缩阈值',
-      description: '达到指定 Token 数时触发自动上下文压缩',
+      label: t('自动压缩阈值', 'Auto Compact Limit'),
+      description: t('达到指定 Token 数时触发自动上下文压缩', 'Token threshold to trigger automatic context compaction'),
       kind: 'text',
       value: parseTomlTopValue(text, 'model_auto_compact_token_limit') || '',
       placeholder: '如 200000',
     },
     {
       key: 'model_context_window',
-      label: '上下文窗口',
-      description: '自定义端点可显式指定模型上下文 Token 上限',
+      label: t('上下文窗口', 'Context Window'),
+      description: t('自定义端点可显式指定模型上下文 Token 上限', 'Explicit context token limit for custom endpoints'),
       kind: 'text',
       value: parseTomlTopValue(text, 'model_context_window') || '',
       placeholder: '如 128000',
     },
     {
       key: 'review_model',
-      label: '代码审查模型',
-      description: '用于 /review 任务的模型 ID（留空则跟随默认模型）',
+      label: t('代码审查模型', 'Review Model'),
+      description: t('用于 /review 任务的模型 ID（留空则跟随默认模型）', 'Model ID for /review tasks (defaults to main model)'),
       kind: 'text',
       value: parseTomlTopValue(text, 'review_model') || '',
       placeholder: '留空默认',
@@ -1145,8 +1146,8 @@ function buildOpenCodeSettings(
   return [
     {
       key: 'default_agent',
-      label: '默认 Agent',
-      description: '启动 OpenCode 时的默认角色模式（build / plan）',
+      label: t('默认 Agent', 'Default Agent'),
+      description: t('启动 OpenCode 时的默认角色模式（build / plan）', 'Default OpenCode mode on startup (build / plan)'),
       kind: 'select',
       value: defaultAgent,
       choices: [
@@ -1157,16 +1158,16 @@ function buildOpenCodeSettings(
     },
     {
       key: 'small_model',
-      label: '轻量模型',
-      description: '用于标题生成、摘要等后台轻量任务的模型（opencode.json small_model）',
+      label: t('轻量模型', 'Lightweight Model'),
+      description: t('用于标题生成、摘要等后台轻量任务的模型（opencode.json small_model）', 'Model for background tasks like title generation (opencode.json small_model)'),
       kind: 'text',
       value: typeof config.small_model === 'string' ? config.small_model : '',
       placeholder: '留空默认',
     },
     {
       key: 'compaction.auto',
-      label: '自动压缩上下文',
-      description: '接近上下文上限时自动摘要压缩会话历史',
+      label: t('自动压缩上下文', 'Auto Compact Context'),
+      description: t('接近上下文上限时自动摘要压缩会话历史', 'Automatically summarize history when approaching context limit'),
       kind: 'toggle',
       value: compaction.auto === false ? 'false' : 'true',
     },
@@ -1182,26 +1183,26 @@ function buildCursorSettings(config: Record<string, any>): AgentEditableSetting[
   return [
     {
       key: 'approvalMode',
-      label: '审批策略',
-      description: '控制 Cursor Agent 执行工具与命令的默认审批模式',
+      label: t('审批策略', 'Approval Policy'),
+      description: t('控制 Cursor Agent 执行工具与命令的默认审批模式', 'Default approval mode for Cursor Agent tools and commands'),
       kind: 'select',
       value: typeof config.approvalMode === 'string' ? config.approvalMode : '',
       choices: [
         { value: '', label: '默认' },
-        { value: 'ask', label: '每次询问 (ask)' },
-        { value: 'unrestricted', label: '自动执行 (unrestricted)' },
+        { value: 'ask', label: t('每次询问 (ask)', 'Ask Every Time (ask)') },
+        { value: 'unrestricted', label: t('自动执行 (unrestricted)', 'Unrestricted (unrestricted)') },
       ],
     },
     {
       key: 'sandbox.mode',
-      label: '沙箱模式',
-      description: '控制 Cursor Agent 命令执行的沙箱隔离',
+      label: t('沙箱模式', 'Sandbox Mode'),
+      description: t('控制 Cursor Agent 命令执行的沙箱隔离', 'Controls sandbox isolation for Cursor Agent commands'),
       kind: 'select',
       value: typeof sandbox.mode === 'string' ? sandbox.mode : '',
       choices: [
         { value: '', label: '默认' },
-        { value: 'enabled', label: '启用沙箱 (enabled)' },
-        { value: 'disabled', label: '禁用沙箱 (disabled)' },
+        { value: 'enabled', label: t('启用沙箱 (enabled)', 'Enabled (enabled)') },
+        { value: 'disabled', label: t('禁用沙箱 (disabled)', 'Disabled (disabled)') },
       ],
     },
   ];
@@ -1345,16 +1346,16 @@ function buildPiSettings(
   return [
     {
       key: 'defaultProvider',
-      label: '默认 Provider',
-      description: 'Pi 启动时默认使用的 Provider（如 anthropic / openai / ollama）',
+      label: t('默认 Provider', 'Default Provider'),
+      description: t('Pi 启动时默认使用的 Provider（如 anthropic / openai / ollama）', 'Default Provider when Pi starts (e.g. anthropic / openai / ollama)'),
       kind: 'text',
       value: defaultProvider,
       placeholder: '留空默认',
     },
     {
       key: 'compaction.enabled',
-      label: '自动压缩上下文',
-      description: '接近上下文上限时自动摘要压缩会话历史',
+      label: t('自动压缩上下文', 'Auto Compact Context'),
+      description: t('接近上下文上限时自动摘要压缩会话历史', 'Automatically summarize history when approaching context limit'),
       kind: 'toggle',
       value: compaction.enabled === false ? 'false' : 'true',
     },

@@ -29,24 +29,29 @@ public struct OpenCodePromptBar: View {
 
     @ObservedObject private var state = AgentState.shared
     @State private var dynamicLineCount: Int = 1
+    /// Pixel height from Beautiful UI–style scrollHeight probe (not discrete line multiples).
+    @State private var editorContentHeight: CGFloat = 26
+    @State private var editorWide: Bool = false
     @State private var trailingControlsWidth: CGFloat = 170
     @State private var isRefreshingModels: Bool = false
     @State private var modelRefreshFailed: Bool = false
-
-    private let editorLineHeight: CGFloat = 19
+    @State private var slashQuery: String? = nil
+    @State private var slashSelectedIndex: Int = 0
+    @State private var isSlashDismissed: Bool = false
+    private let editorLineHeight: CGFloat = 20
     private let controlSize: CGFloat = 26
 
     private var isMultiLine: Bool {
-        dynamicLineCount > 1 || !attachedFiles.isEmpty
+        // Beautiful UI `wide`: soft-wrap/hard-break OR attachments move controls to their own row.
+        // Also expand when content height already wrapped (avoids controls overlaying the draft).
+        editorWide || editorContentHeight > editorLineHeight + 8 || !attachedFiles.isEmpty
     }
 
     private var editorHeight: CGFloat {
         if isMultiLine {
-            let lineH: CGFloat = attachedFiles.isEmpty
-                ? editorLineHeight
-                : max(editorLineHeight, AttachmentCapsuleStyle.capsuleHeight)
-            let lines = min(ComposerMetrics.maxLines, max(2, dynamicLineCount))
-            return CGFloat(lines) * lineH + 4
+            let maxH = editorLineHeight * CGFloat(ComposerMetrics.maxLines)
+            let content = min(maxH, max(editorLineHeight, editorContentHeight))
+            return content + 4
         } else {
             return controlSize
         }
@@ -150,7 +155,7 @@ public struct OpenCodePromptBar: View {
 
     private var workspaceDisplayName: String {
         let name = (currentWorkspacePath as NSString).lastPathComponent
-        return name.isEmpty ? "主工作区" : name
+        return name.isEmpty ? L10n.t("主工作区", "Main Workspace") : name
     }
 
     private var selectableCatalogModels: [SessionCatalogModel] {
@@ -201,17 +206,17 @@ public struct OpenCodePromptBar: View {
             return state.effortDisplayLabel
         }
         switch state.thinkingEffort {
-        case "none": return "无思考"
-        case "low": return "思考:低"
-        case "med": return "思考:中"
-        case "high": return "深度思考"
-        default: return "思考:中"
+        case "none": return L10n.t("无思考", "No Thinking")
+        case "low": return L10n.t("思考:低", "Think: Low")
+        case "med": return L10n.t("思考:中", "Think: Med")
+        case "high": return L10n.t("深度思考", "Deep Think")
+        default: return L10n.t("思考:中", "Think: Med")
         }
     }
 
     private var selectedAgentModelLabel: String {
         guard let id = effectiveSelectedModelId else {
-            return "暂无模型"
+            return L10n.t("暂无模型", "No models")
         }
         if let model = selectableCatalogModels.first(where: { $0.id == id }) {
             return shortModelLabel(friendlyModelTitle(model))
@@ -221,7 +226,7 @@ public struct OpenCodePromptBar: View {
 
     private func shortModelLabel(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "暂无模型" }
+        guard !trimmed.isEmpty else { return L10n.t("暂无模型", "No models") }
         if trimmed.count <= 22 { return trimmed }
         return String(trimmed.prefix(21)) + "…"
     }
@@ -232,7 +237,7 @@ public struct OpenCodePromptBar: View {
         let lower = raw.lowercased()
 
         // Claude Code aliases / common ids
-        if lower == "claude" { return "Claude（默认）" }
+        if lower == "claude" { return L10n.t("Claude（默认）", "Claude (Default)") }
         if lower.contains("opus") && lower.contains("thinking") { return prettyClaude("Opus", raw, thinking: true) }
         if lower.contains("opus") { return prettyClaude("Opus", raw, thinking: false) }
         if lower.contains("sonnet") && lower.contains("thinking") { return prettyClaude("Sonnet", raw, thinking: true) }
@@ -265,66 +270,104 @@ public struct OpenCodePromptBar: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // Main Editor & Toolbar
-            ZStack(alignment: isMultiLine ? .bottom : .center) {
-                // Text Editor Area
-                VStack(alignment: .leading, spacing: 0) {
-                    NotchMultilineEditor(
-                        text: $text,
-                        attachedFiles: $attachedFiles,
-                        isFocused: isFocused,
-                        placeholder: (activeMode?.id == "plan" || activeMode?.id == "read-only") ? "提出需求，让 Agent 推演只读规划…" : "说说要我帮你构建或修改什么…",
-                        onSubmit: onSend,
-                        onLineCountChanged: { count in
-                            if dynamicLineCount != count {
-                                dynamicLineCount = count
+        ZStack(alignment: .bottom) {
+            if isSlashMenuOpen {
+                SlashCommandPopoverView(
+                    agentDisplayName: activeSlashAgentDisplayName,
+                    items: filteredSlashItems,
+                    isLoading: state.isLoadingSlashCatalog,
+                    trigger: isAtMenuTrigger ? "@" : "/",
+                    query: cleanSlashQuery,
+                    selectedIndex: $slashSelectedIndex,
+                    onSelect: selectSlashItem,
+                    onDismiss: { isSlashDismissed = true }
+                )
+                .fixedSize(horizontal: false, vertical: true)
+                .offset(y: -slashPopoverBottomOffset)
+                .zIndex(0)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                // Main Editor & Toolbar
+                // Always bottom-align so 1→N grow expands upward without recentering jump.
+                ZStack(alignment: .bottom) {
+                    // Text Editor Area
+                    VStack(alignment: .leading, spacing: 0) {
+                        NotchMultilineEditor(
+                            text: $text,
+                            attachedFiles: $attachedFiles,
+                            isFocused: isFocused,
+                            placeholder: (activeMode?.id == "plan" || activeMode?.id == "read-only")
+                                ? L10n.t("提出需求，让 Agent 推演只读规划…", "Describe your goal for a read-only plan…")
+                                : L10n.t("说说要我帮你构建或修改什么…", "Ask me to build or edit something…"),
+                            isSlashMenuOpen: isSlashMenuOpen,
+                            onSubmit: onSend,
+                        onLayoutChanged: { height, wide, count in
+                            // Snap — Beautiful UI does not animate height (only border-radius).
+                            let nextCount = max(1, min(ComposerMetrics.maxLines, count))
+                            let nextHeight = max(editorLineHeight, min(editorLineHeight * CGFloat(ComposerMetrics.maxLines), height))
+                            guard dynamicLineCount != nextCount
+                                    || editorWide != wide
+                                    || abs(editorContentHeight - nextHeight) > 0.5 else { return }
+                            var transaction = Transaction()
+                            transaction.disablesAnimations = true
+                            withTransaction(transaction) {
+                                dynamicLineCount = nextCount
+                                editorWide = wide
+                                editorContentHeight = nextHeight
                             }
                         },
-                        onAttachFile: onAttach
-                    )
-                    .frame(height: editorHeight)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, isMultiLine ? 4 : (controlSize + 8))
-                    .padding(.trailing, isMultiLine ? 4 : (trailingControlsWidth + 8))
+                            onAttachFile: onAttach,
+                            onSlashQueryChanged: handleSlashQueryChanged,
+                            onSlashKey: handleSlashKey
+                        )
+                        .frame(height: editorHeight)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // Narrow: share row with side controls. Wide: full-width above controls (Beautiful UI grid).
+                        .padding(.leading, isMultiLine ? 2 : (controlSize + 8))
+                        .padding(.trailing, isMultiLine ? 2 : (trailingControlsWidth + 8))
+                        .padding(.top, 0)
 
-                    if isMultiLine {
-                        Spacer()
-                            .frame(height: controlSize + 8)
+                        if isMultiLine {
+                            Spacer()
+                                .frame(height: controlSize + 8)
+                        }
                     }
+
+                    // Bottom Controls Toolbar
+                    HStack(alignment: .center, spacing: 6) {
+                        attachButton
+
+                        Spacer(minLength: 8)
+                            .allowsHitTesting(false)
+
+                        rightControls
+                    }
+                    .frame(height: controlSize)
                 }
-
-                // Bottom Controls Toolbar
-                HStack(alignment: .center, spacing: 6) {
-                    attachButton
-
-                    Spacer(minLength: 8)
-                        .allowsHitTesting(false)
-
-                    rightControls
-                }
-                .frame(height: controlSize)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(
+                    Color(red: 0.12, green: 0.12, blue: 0.13),
+                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                )
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(
-                Color(red: 0.12, green: 0.12, blue: 0.13),
-                in: RoundedRectangle(cornerRadius: isMultiLine ? 16 : 20, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: isMultiLine ? 16 : 20, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
-            )
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if isModelMenuOpen && canChangeAgent {
-                modelListMenu
-                    .padding(.trailing, 36)
-                    .offset(y: -44)
-            } else if state.isOptionsMenuOpen {
-                runOptionsMenu
-                    .padding(.trailing, 96)
-                    .offset(y: -44)
+            .zIndex(1)
+            .overlay(alignment: .bottomTrailing) {
+                if isModelMenuOpen && canChangeAgent {
+                    modelListMenu
+                        .padding(.trailing, 36)
+                        .offset(y: -44)
+                } else if state.isOptionsMenuOpen {
+                    runOptionsMenu
+                        .padding(.trailing, 96)
+                        .offset(y: -44)
+                }
             }
         }
         .onChange(of: canChangeAgent) { allowed in
@@ -332,15 +375,137 @@ public struct OpenCodePromptBar: View {
                 isModelMenuOpen = false
             }
         }
-        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isMultiLine)
-        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: dynamicLineCount)
-        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: attachedFiles.count)
+        .onChange(of: activeSlashAgentId) { newAgent in
+            Task {
+                await AgentClient.shared.fetchSlashCatalog(agentId: newAgent, cwd: currentWorkspacePath)
+            }
+        }
+        .onChange(of: currentWorkspacePath) { newCwd in
+            Task {
+                await AgentClient.shared.fetchSlashCatalog(agentId: activeSlashAgentId, cwd: newCwd)
+            }
+        }
+        .task {
+            await AgentClient.shared.fetchSlashCatalog(agentId: activeSlashAgentId, cwd: currentWorkspacePath)
+        }
+        .onChange(of: isSlashMenuOpen) { open in
+            if state.isSlashMenuOpen != open {
+                state.isSlashMenuOpen = open
+            }
+        }
+        .onDisappear {
+            if state.isSlashMenuOpen {
+                state.isSlashMenuOpen = false
+            }
+        }
+        // Do not animate lineCount/isMultiLine height — that fights autosize and makes Enter jump.
+        .animation(.easeOut(duration: 0.14), value: attachedFiles.count)
+        .animation(.easeOut(duration: 0.14), value: state.attachedSlashTokens.count)
         .onDrop(of: [.fileURL], isTargeted: isDropTargeted) { handleDrop($0) }
         .onPreferenceChange(TrailingWidthKey.self) { newWidth in
             if newWidth > 40 && abs(trailingControlsWidth - newWidth) > 1 {
                 trailingControlsWidth = newWidth
             }
         }
+    }
+
+    // MARK: - Slash Command / Skill / Plugin / MCP Popover
+
+    private var activeSlashAgentId: String {
+        if isInActiveThread,
+           let id = state.activeSessionId,
+           let session = state.chatSessions.first(where: { $0.id == id }),
+           let pid = session.providerId?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !pid.isEmpty {
+            return AppConfig.normalizeProviderId(pid)
+        }
+        return state.effectiveProviderId
+    }
+
+    private var activeSlashAgentDisplayName: String {
+        let target = activeSlashAgentId
+        if let agent = state.discoveredAgents.first(where: { $0.id == target }) {
+            return agent.name
+        }
+        return selectedModel.name
+    }
+
+    private var isSlashMenuOpen: Bool {
+        slashQuery != nil && !isSlashDismissed && !isModelMenuOpen && !state.isOptionsMenuOpen && !filteredSlashItems.isEmpty
+    }
+
+    private var slashPopoverBottomOffset: CGFloat {
+        let contentHeight = isMultiLine ? (editorHeight + controlSize + 8) : controlSize
+        return contentHeight + 14 - 18
+    }
+
+    private var isAtMenuTrigger: Bool {
+        (slashQuery ?? "").hasPrefix("@")
+    }
+
+    private var cleanSlashQuery: String {
+        let raw = slashQuery ?? ""
+        if raw.hasPrefix("/") || raw.hasPrefix("@") {
+            return String(raw.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredSlashItems: [SlashCatalogItem] {
+        let q = cleanSlashQuery.lowercased()
+        let items = state.slashCatalogItems.filter { item in
+            if isAtMenuTrigger {
+                return item.category == .plugin || item.category == .mcp
+            }
+            return item.category == .skill || item.category == .command
+        }
+        guard !q.isEmpty else { return items }
+        return items.filter {
+            $0.name.lowercased().contains(q)
+                || $0.description.lowercased().contains(q)
+                || $0.insertText.lowercased().contains(q)
+        }
+    }
+
+    private func handleSlashQueryChanged(_ query: String?) {
+        if slashQuery != query {
+            slashQuery = query
+            slashSelectedIndex = 0
+            isSlashDismissed = false
+        }
+        if query == nil {
+            isSlashDismissed = false
+        }
+    }
+
+    private func handleSlashKey(_ key: String) {
+        let items = filteredSlashItems
+        switch key {
+        case "up":
+            guard !items.isEmpty else { return }
+            slashSelectedIndex = (slashSelectedIndex - 1 + items.count) % items.count
+        case "down":
+            guard !items.isEmpty else { return }
+            slashSelectedIndex = (slashSelectedIndex + 1) % items.count
+        case "enter", "tab":
+            guard items.indices.contains(slashSelectedIndex) else { return }
+            selectSlashItem(items[slashSelectedIndex])
+        case "escape":
+            isSlashDismissed = true
+        default:
+            break
+        }
+    }
+
+    private func selectSlashItem(_ item: SlashCatalogItem) {
+        let payload: [String: String] = [
+            "category": item.category.rawValue,
+            "name": item.name,
+            "insertText": item.insertText
+        ]
+        NotificationCenter.default.post(name: NSNotification.Name("NotchAcceptSlashItem"), object: payload)
+        isSlashDismissed = true
+        slashQuery = nil
     }
 
     private static let fullAccessAccentColor = Color(red: 0.96, green: 0.56, blue: 0.24)
@@ -362,7 +527,7 @@ public struct OpenCodePromptBar: View {
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.65))
 
-                    Text(activeMode?.displayLabel ?? "默认")
+                    Text(activeMode?.displayLabel ?? L10n.t("默认", "Default"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.75))
                         .lineLimit(1)
@@ -380,7 +545,7 @@ public struct OpenCodePromptBar: View {
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(isFull ? Self.fullAccessAccentColor : Color.white.opacity(0.65))
 
-                    Text(activeApprovalMode?.compactLabel ?? "权限")
+                    Text(activeApprovalMode?.compactLabel ?? L10n.t("权限", "Permissions"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(isFull ? Self.fullAccessAccentColor : Color.white.opacity(0.75))
                         .lineLimit(1)
@@ -391,7 +556,7 @@ public struct OpenCodePromptBar: View {
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.65))
 
-                    Text("选项")
+                    Text(L10n.t("选项", "Options"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.75))
                         .lineLimit(1)
@@ -410,16 +575,16 @@ public struct OpenCodePromptBar: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .help("运行选项：模式、权限、工作区与模型")
+        .help(L10n.t("运行选项：模式、权限、工作区与模型", "Run options: mode, permissions, workspace & model"))
     }
 
     private var runOptionsMenu: some View {
         VStack(alignment: .leading, spacing: 1) {
             if showsExecutionMode {
                 rightSubmenuTriggerRow(
-                    title: "模式",
+                    title: L10n.t("模式", "Mode"),
                     icon: modeIcon(for: activeMode?.id),
-                    badge: activeMode?.displayLabel ?? "默认",
+                    badge: activeMode?.displayLabel ?? L10n.t("默认", "Default"),
                     submenu: .mode
                 )
             }
@@ -427,9 +592,9 @@ public struct OpenCodePromptBar: View {
             if showsApprovalMode {
                 let isFull = activeApprovalMode?.isFullAccess == true
                 rightSubmenuTriggerRow(
-                    title: "权限",
+                    title: L10n.t("权限", "Permissions"),
                     icon: approvalIcon(for: activeApprovalMode?.id),
-                    badge: activeApprovalMode?.compactLabel ?? "默认",
+                    badge: activeApprovalMode?.compactLabel ?? L10n.t("默认", "Default"),
                     accentColor: isFull ? Self.fullAccessAccentColor : nil,
                     submenu: .approval
                 )
@@ -450,9 +615,9 @@ public struct OpenCodePromptBar: View {
                 if showsFastMode {
                     let isFastOn = state.explicitSessionOptions["fastMode"] == "true"
                     menuToggleRow(
-                        title: "Fast 模式",
+                        title: L10n.t("Fast 模式", "Fast Mode"),
                         icon: "hare.fill",
-                        badge: isFastOn ? "开启" : "关闭",
+                        badge: isFastOn ? L10n.t("开启", "On") : L10n.t("关闭", "Off"),
                         isSelected: isFastOn
                     ) {
                         state.setExplicitOption(id: "fastMode", value: isFastOn ? "false" : "true")
@@ -524,7 +689,7 @@ public struct OpenCodePromptBar: View {
                     .font(.system(size: 11))
                     .foregroundStyle(Color.white.opacity(0.65))
                     .frame(width: 14)
-                Text("模型")
+                Text(L10n.t("模型", "Model"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white)
                     .lineLimit(1)
@@ -571,10 +736,10 @@ public struct OpenCodePromptBar: View {
 
         if models.isEmpty {
             Text(isRefreshingModels
-                 ? "正在从 Agent 拉取模型列表…"
+                 ? L10n.t("正在从 Agent 拉取模型列表…", "Fetching model list from Agent…")
                  : (modelRefreshFailed
-                    ? "无法连接到 Agent 网关，请点击右上角刷新重试"
-                    : "当前 Agent 暂无可用模型列表"))
+                    ? L10n.t("无法连接到 Agent 网关，请点击右上角刷新重试", "Cannot connect to Agent gateway. Click refresh to retry")
+                    : L10n.t("当前 Agent 暂无可用模型列表", "No models available for current Agent")))
                 .font(.system(size: 11))
                 .foregroundStyle(Color.white.opacity(0.4))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -604,7 +769,7 @@ public struct OpenCodePromptBar: View {
 
         return VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
-                Text("选择模型")
+                Text(L10n.t("选择模型", "Select Model"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.leading, 10)
@@ -622,7 +787,7 @@ public struct OpenCodePromptBar: View {
                         HStack(spacing: 4) {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 9, weight: .semibold))
-                            Text(models.isEmpty ? "刷新" : "\(models.count) 个可选")
+                            Text(models.isEmpty ? L10n.t("刷新", "Refresh") : L10n.t("\(models.count) 个可选", "\(models.count) available"))
                         }
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.55))
@@ -633,7 +798,7 @@ public struct OpenCodePromptBar: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.trailing, 8)
-                    .help("重新从 Agent 拉取模型列表")
+                    .help(L10n.t("重新从 Agent 拉取模型列表", "Refresh model list from Agent"))
                 }
             }
 
@@ -750,7 +915,7 @@ public struct OpenCodePromptBar: View {
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.35))
                 } else {
-                    menuBadge("切换")
+                    menuBadge(L10n.t("切换", "Switch"))
                 }
                 Image(systemName: "checkmark")
                     .font(.system(size: 10, weight: .semibold))
@@ -762,7 +927,9 @@ public struct OpenCodePromptBar: View {
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!locked)
-        .help(locked ? "当前对话已锁定工作区：\(currentWorkspacePath)" : "选择工作区：\(currentWorkspacePath)")
+        .help(locked
+            ? L10n.t("当前对话已锁定工作区：\(currentWorkspacePath)", "Workspace locked for this chat: \(currentWorkspacePath)")
+            : L10n.t("选择工作区：\(currentWorkspacePath)", "Select workspace: \(currentWorkspacePath)"))
         .background(
             Color.white.opacity(0.1),
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -774,8 +941,8 @@ public struct OpenCodePromptBar: View {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "选择工作区"
-        panel.message = "新对话将在所选目录下运行"
+        panel.prompt = L10n.t("选择工作区", "Select Workspace")
+        panel.message = L10n.t("新对话将在所选目录下运行", "New chats will run in the selected directory")
         let current = currentWorkspacePath
         if !current.isEmpty {
             panel.directoryURL = URL(fileURLWithPath: current, isDirectory: true)
@@ -859,7 +1026,7 @@ public struct OpenCodePromptBar: View {
                 .background(Color.red.opacity(0.85), in: Circle())
         }
         .buttonStyle(.plain)
-        .help("中断当前 Agent 任务")
+        .help(L10n.t("中断当前 Agent 任务", "Stop current Agent task"))
     }
 
     private var attachButton: some View {
@@ -872,7 +1039,7 @@ public struct OpenCodePromptBar: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help("添加附件")
+        .help(L10n.t("添加附件", "Attach file"))
     }
 
     private var sendButton: some View {
@@ -888,7 +1055,7 @@ public struct OpenCodePromptBar: View {
         }
         .buttonStyle(.plain)
         .disabled(!canSend)
-        .help("发送 · ⌘↩")
+        .help(L10n.t("发送 · ⌘↩", "Send · ⌘↩"))
     }
 
     private var modelListButton: some View {
@@ -921,7 +1088,9 @@ public struct OpenCodePromptBar: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .help(locked ? "当前对话已绑定 Agent（\(selectedModel.name)），如需切换请发起新对话" : "切换 Agent")
+        .help(locked
+            ? L10n.t("当前对话已绑定 Agent（\(selectedModel.name)），如需切换请发起新对话", "Agent bound to this chat (\(selectedModel.name)). Start a new chat to switch")
+            : L10n.t("切换 Agent", "Switch Agent"))
     }
 
     private var modelListMenu: some View {
@@ -1088,7 +1257,7 @@ struct AgentOptionSubmenuPanel: View {
                 let isFull = option.isFullAccess
                 let tint: Color = isFull ? Self.fullAccessAccent : .white
                 let displayTitle = option.isDefault && option.id != "__cli_default__"
-                    ? "\(option.displayLabel) (默认)"
+                    ? L10n.t("\(option.displayLabel) (默认)", "\(option.displayLabel) (Default)")
                     : option.displayLabel
                 Button {
                     onSelect(option)
@@ -1239,7 +1408,7 @@ public struct AgentModelSubmenuView: View {
 
     private func friendlyModelTitle(_ model: SessionCatalogModel) -> String {
         let base = model.label.isEmpty ? model.id : model.label
-        return model.isDefault ? "\(base) (默认)" : base
+        return model.isDefault ? L10n.t("\(base) (默认)", "\(base) (Default)") : base
     }
 
     @MainActor
@@ -1310,10 +1479,10 @@ public struct AgentModelSubmenuView: View {
     private func rows(_ models: [SessionCatalogModel]) -> some View {
         if models.isEmpty {
             Text(isRefreshingModels
-                 ? "正在从 Agent 拉取模型列表…"
+                 ? L10n.t("正在从 Agent 拉取模型列表…", "Fetching model list from Agent…")
                  : (modelRefreshFailed
-                    ? "无法连接到 Agent 网关，请点击右上角刷新重试"
-                    : "当前 Agent 暂无可用模型列表"))
+                    ? L10n.t("无法连接到 Agent 网关，请点击右上角刷新重试", "Cannot connect to Agent gateway. Click refresh to retry")
+                    : L10n.t("当前 Agent 暂无可用模型列表", "No models available for current Agent")))
                 .font(.system(size: 11))
                 .foregroundStyle(Color.white.opacity(0.4))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1468,7 +1637,7 @@ public struct AgentEffortSubmenuView: View {
             let isMaxLevel = choices.count >= 2 && activeIdx == choices.count - 1
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("思考等级")
+                Text(L10n.t("思考等级", "Thinking Level"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
 

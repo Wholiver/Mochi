@@ -156,7 +156,7 @@ public struct ChatSession: Identifiable, Equatable, Codable {
 
     public init(
         id: UUID = UUID(),
-        title: String = "新对话",
+        title: String = L10n.t("新对话", "New Chat"),
         messages: [ChatMessage] = [],
         updatedAt: Date = Date(),
         providerId: String? = nil,
@@ -178,11 +178,11 @@ public struct ChatSession: Identifiable, Equatable, Codable {
             if text.isEmpty && !last.attachments.isEmpty {
                 let count = last.attachments.count
                 let first = URL(fileURLWithPath: last.attachments[0]).lastPathComponent
-                text = count == 1 ? "[附件] \(first)" : "[附件] \(count) 个文件"
+                text = count == 1 ? L10n.t("[附件] \(first)", "[Attachment] \(first)") : L10n.t("[附件] \(count) 个文件", "[Attachments] \(count) files")
             }
             return text.count > 36 ? String(text.prefix(36)) + "…" : text
         }
-        return "空对话"
+        return L10n.t("空对话", "Empty Chat")
     }
 }
 
@@ -346,7 +346,7 @@ public struct SessionPlanState: Equatable {
     public var isComplete: Bool
 
     public init(
-        title: String = "实施计划",
+        title: String = L10n.t("实施计划", "Implementation Plan"),
         explanation: String? = nil,
         content: String = "",
         steps: [PlanStepEntry] = [],
@@ -480,6 +480,86 @@ public struct SafetyConfirmation: Identifiable, Equatable {
     }
 }
 
+/// Collapsed-notch banner message ("刘海消息") shown when `!AgentState.shared.isExpanded`.
+public struct NotchBannerMessage: Identifiable, Equatable {
+    public enum Kind: String, Equatable, Sendable {
+        case confirm
+        case error
+        case terminalDone
+        case agentDone
+        case running
+        case info
+
+        public var priority: Int {
+            switch self {
+            case .confirm: return 4
+            case .error: return 3
+            case .terminalDone, .agentDone: return 2
+            case .running, .info: return 1
+            }
+        }
+    }
+
+    public enum Tone: String, Equatable, Sendable {
+        case neutral
+        case success
+        case warning
+        case danger
+    }
+
+    public let id: UUID
+    public let kind: Kind
+    public let tone: Tone
+    public let badge: String
+    public let text: String
+    public let primaryActionTitle: String?
+    public let secondaryActionTitle: String?
+    public let autoDismissAfter: TimeInterval?
+    public let onPrimaryAction: (() -> Void)?
+    public let onSecondaryAction: (() -> Void)?
+    public let onBodyTap: (() -> Void)?
+
+    public var requiresAction: Bool {
+        primaryActionTitle != nil || secondaryActionTitle != nil
+    }
+
+    public init(
+        id: UUID = UUID(),
+        kind: Kind,
+        tone: Tone = .neutral,
+        badge: String,
+        text: String,
+        primaryActionTitle: String? = nil,
+        secondaryActionTitle: String? = nil,
+        autoDismissAfter: TimeInterval? = nil,
+        onPrimaryAction: (() -> Void)? = nil,
+        onSecondaryAction: (() -> Void)? = nil,
+        onBodyTap: (() -> Void)? = nil
+    ) {
+        self.id = id
+        self.kind = kind
+        self.tone = tone
+        self.badge = badge
+        self.text = text
+        self.primaryActionTitle = primaryActionTitle
+        self.secondaryActionTitle = secondaryActionTitle
+        self.autoDismissAfter = autoDismissAfter
+        self.onPrimaryAction = onPrimaryAction
+        self.onSecondaryAction = onSecondaryAction
+        self.onBodyTap = onBodyTap
+    }
+
+    public static func == (lhs: NotchBannerMessage, rhs: NotchBannerMessage) -> Bool {
+        lhs.id == rhs.id
+            && lhs.kind == rhs.kind
+            && lhs.tone == rhs.tone
+            && lhs.badge == rhs.badge
+            && lhs.text == rhs.text
+            && lhs.primaryActionTitle == rhs.primaryActionTitle
+            && lhs.secondaryActionTitle == rhs.secondaryActionTitle
+    }
+}
+
 @MainActor
 public final class AgentState: ObservableObject {
     public static let shared = AgentState()
@@ -489,6 +569,9 @@ public final class AgentState: ObservableObject {
     @Published public var isFullScreen: Bool = false
     @Published public var isExpanded: Bool = false
     @Published public var isTerminalActive: Bool = false
+    @Published public var activeNotchMessage: NotchBannerMessage? = nil
+    @Published public var compactNotchSize: CGSize = .zero
+    private var notchMessageDismissTask: Task<Void, Never>? = nil
     @Published public var bloubState: String = "idle"
     @Published public var bloubShape: String = "squircle"
     @Published public var chatSessions: [ChatSession] = []
@@ -511,6 +594,7 @@ public final class AgentState: ObservableObject {
     @Published public var isRollingBack: Bool = false
     @Published public var showSettings: Bool = false
     @Published public var showUserCenter: Bool = false
+    @Published public var showExtensionCenter: Bool = false
     @Published public var userCenterSelectedAgentId: String = ""
     @Published public var userCenterShowAllConnectProviders: Bool = false
     @Published public var userCenterConnectSearchText: String = ""
@@ -530,6 +614,7 @@ public final class AgentState: ObservableObject {
     @Published public var isModelSubmenuOpen: Bool = false
     @Published public var activeRightSubmenu: OptionsRightSubmenu? = nil
     @Published public var isOptionsMenuOpen: Bool = false
+    @Published public var isSlashMenuOpen: Bool = false
     @Published public var inspectedSubmenuModelId: String? = nil
     private var modelRowHovered: Bool = false
     private var modelSubmenuHovered: Bool = false
@@ -588,11 +673,19 @@ public final class AgentState: ObservableObject {
     @Published public var explicitSessionOptions: [String: String] = [:]
     /// User-defined agent profiles from settings.
     @Published public var agentProfiles: [AgentProfileInfo] = []
+    /// Discovered slash items (skills, plugins, MCPs) for the active agent platform.
+    @Published public var slashCatalogItems: [SlashCatalogItem] = []
+    @Published public var slashCatalogAgentId: String = ""
+    @Published public var slashCatalogCwd: String = ""
+    @Published public var isLoadingSlashCatalog: Bool = false
+    @Published public var attachedSlashTokens: [String] = []
 
     /// Startup bootstrap gate: keeps the loading view visible until the gateway & agent catalog are ready.
     @Published public var isBootstrappingAgent: Bool = !AgentState.isRunningTests
-    @Published public var bootstrapStatusText: String = "正在启动后台 Agent…"
+    @Published public var bootstrapStatusText: String = L10n.t("正在启动后台 Agent…", "Starting background Agent…")
     @Published public var bootstrapFailed: Bool = false
+    /// First-launch welcome guide shown in place of the heatmap on Home.
+    @Published public var showOnboarding: Bool = false
 
     private static var isRunningTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -650,6 +743,21 @@ public final class AgentState: ObservableObject {
             saveTasksToDisk()
         }
         restoreAgentModelSelectionIfNeeded()
+        self.showOnboarding = !Self.isRunningTests && !config.hasCompletedOnboarding
+    }
+
+    public func completeOnboarding() {
+        showOnboarding = false
+        if !config.hasCompletedOnboarding {
+            config.hasCompletedOnboarding = true
+            if !Self.isRunningTests {
+                config.save()
+            }
+        }
+    }
+
+    public func reopenOnboarding() {
+        showOnboarding = true
     }
 
     // MARK: - Persistence across restarts
@@ -752,17 +860,17 @@ public final class AgentState: ObservableObject {
             return PromptModelOption(
                 id: discovered.id,
                 name: discovered.name,
-                tag: isCurrent ? "当前" : (discovered.isAvailable ? discovered.tag : "未安装")
+                tag: isCurrent ? L10n.t("当前", "Current") : (discovered.isAvailable ? discovered.tag : L10n.t("未安装", "Not Installed"))
             )
         }
         if let builtin = AppConfig.builtinProviders.first(where: { $0.id == trimmed }) {
             return PromptModelOption(
                 id: builtin.id,
                 name: builtin.name,
-                tag: isCurrent ? "当前" : builtin.tag
+                tag: isCurrent ? L10n.t("当前", "Current") : builtin.tag
             )
         }
-        return PromptModelOption(id: trimmed, name: trimmed, tag: isCurrent ? "当前" : "Agent")
+        return PromptModelOption(id: trimmed, name: trimmed, tag: isCurrent ? L10n.t("当前", "Current") : "Agent")
     }
 
     public var availableModelOptions: [PromptModelOption] {
@@ -772,7 +880,7 @@ public final class AgentState: ObservableObject {
                 PromptModelOption(
                     id: agent.id,
                     name: agent.name,
-                    tag: agent.id == current ? "当前" : (agent.isAvailable ? agent.tag : "未安装")
+                    tag: agent.id == current ? L10n.t("当前", "Current") : (agent.isAvailable ? agent.tag : L10n.t("未安装", "Not Installed"))
                 )
             }
         }
@@ -780,7 +888,7 @@ public final class AgentState: ObservableObject {
             PromptModelOption(
                 id: provider.id,
                 name: provider.name,
-                tag: provider.id == current ? "当前" : provider.tag
+                tag: provider.id == current ? L10n.t("当前", "Current") : provider.tag
             )
         }
     }
@@ -852,6 +960,17 @@ public final class AgentState: ObservableObject {
 
     public var isEffortSubmenuVisible: Bool {
         isOptionsMenuOpen && isModelSubmenuOpen && inspectedEffortOption != nil
+    }
+
+    public func setAppLanguage(_ language: AppLanguage) {
+        config.appLanguage = language.rawValue
+        L10n.syncLanguage(language.rawValue)
+        config.save()
+        NotificationCenter.default.post(name: .mochiLanguageDidChange, object: language)
+        Task {
+            _ = await AgentClient.shared.refreshDiscoveredAgents(force: true)
+            _ = await AgentClient.shared.refreshAccountCenter(force: true, silent: true)
+        }
     }
 
     public func setActiveProvider(_ providerId: String) {
@@ -1075,7 +1194,7 @@ public final class AgentState: ObservableObject {
         guard let option = currentEffortOption else { return "" }
         let value = explicitSessionOptions[option.id]
         if value == nil {
-            return "\(option.label):默认"
+            return L10n.t("\(option.label):默认", "\(option.label): Default")
         }
         let choice = option.choices.first(where: { $0.value == value })
         return "\(option.label):\(choice?.label ?? value ?? "")"
@@ -1206,6 +1325,7 @@ public final class AgentState: ObservableObject {
     public func prepareForInput() {
         showSettings = false
         showUserCenter = false
+        showExtensionCenter = false
         shouldFocusInput = true
         isInputActive = true
     }
@@ -1214,10 +1334,22 @@ public final class AgentState: ObservableObject {
         let next = !showUserCenter
         showUserCenter = next
         if next {
+            showExtensionCenter = false
             showSettings = false
             isOptionsMenuOpen = false
             closeModelSubmenu()
             Task { _ = await AgentClient.shared.refreshAccountCenter(force: true) }
+        }
+    }
+
+    public func toggleExtensionCenter() {
+        let next = !showExtensionCenter
+        showExtensionCenter = next
+        if next {
+            showUserCenter = false
+            showSettings = false
+            isOptionsMenuOpen = false
+            closeModelSubmenu()
         }
     }
 
@@ -1583,7 +1715,7 @@ public final class AgentState: ObservableObject {
             } else {
                 let task = SubAgentTaskInfo(
                     id: id,
-                    name: "任务步骤",
+                    name: L10n.t("任务步骤", "Task Steps"),
                     status: mappedStatus,
                     currentCommand: text
                 )
@@ -1621,7 +1753,7 @@ public final class AgentState: ObservableObject {
         )
         chatSessions[idx].messages.append(msg)
         chatSessions[idx].updatedAt = Date()
-        if role == "user", chatSessions[idx].title == "新对话" || chatSessions[idx].messages.filter({ $0.role == "user" }).count == 1 {
+        if role == "user", chatSessions[idx].title == "新对话" || chatSessions[idx].title == "New Chat" || chatSessions[idx].messages.filter({ $0.role == "user" }).count == 1 {
             if let titleSource = seedTitle, !titleSource.isEmpty {
                 chatSessions[idx].title = Self.makeTitle(from: titleSource)
             }
@@ -1658,7 +1790,7 @@ public final class AgentState: ObservableObject {
 
         if let title {
             let cleanTitle = Self.makeTitle(from: title)
-            if !cleanTitle.isEmpty, cleanTitle != "新对话", chatSessions[idx].title != cleanTitle {
+            if !cleanTitle.isEmpty, cleanTitle != "新对话", cleanTitle != "New Chat", chatSessions[idx].title != cleanTitle {
                 chatSessions[idx].title = cleanTitle
                 changed = true
             }
@@ -1795,6 +1927,7 @@ public final class AgentState: ObservableObject {
                 let rawPromptTitle = firstUser.isEmpty ? "" : Self.makeTitle(from: firstUser)
                 let isCurrentPlaceholder = currentTitle.isEmpty ||
                     currentTitle == "新对话" ||
+                    currentTitle == "New Chat" ||
                     currentTitle == "Codex 对话" ||
                     currentTitle == "Claude Code 对话" ||
                     currentTitle == "OpenCode 对话" ||
@@ -1802,6 +1935,7 @@ public final class AgentState: ObservableObject {
                     (!rawPromptTitle.isEmpty && currentTitle == rawPromptTitle)
                 let isNewCleanGeneric = cleanTitle.isEmpty ||
                     cleanTitle == "新对话" ||
+                    cleanTitle == "New Chat" ||
                     cleanTitle == "Codex 对话" ||
                     cleanTitle == "Claude Code 对话" ||
                     cleanTitle == "OpenCode 对话" ||
@@ -1856,7 +1990,7 @@ public final class AgentState: ObservableObject {
             } else {
                 let newSession = ChatSession(
                     id: UUID(),
-                    title: cleanTitle.isEmpty ? "新对话" : cleanTitle,
+                    title: cleanTitle.isEmpty ? L10n.t("新对话", "New Chat") : cleanTitle,
                     messages: convertedMessages,
                     updatedAt: sessionDate,
                     providerId: normProvider,
@@ -1992,7 +2126,7 @@ public final class AgentState: ObservableObject {
     public static func makeTitle(from content: String) -> String {
         let text = content.replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return "新对话" }
+        guard !text.isEmpty else { return L10n.t("新对话", "New Chat") }
         return text.count > 20 ? String(text.prefix(20)) + "…" : text
     }
 
@@ -2261,11 +2395,41 @@ public final class AgentState: ObservableObject {
                 chatSessions[sIdx].messages.removeSubrange(cutIdx..<chatSessions[sIdx].messages.count)
             }
             let summaryText = revertedFiles.isEmpty
-                ? "已安全回滚到上一条对话（工作区无文件改动）"
-                : "已安全回滚到上一条对话并恢复 \(revertedFiles.count) 个文件：\(revertedFiles.joined(separator: ", "))"
+                ? L10n.t("已安全回滚到上一条对话（工作区无文件改动）", "Safely rolled back to the previous turn (no workspace file changes)")
+                : L10n.t("已安全回滚到上一条对话并恢复 \(revertedFiles.count) 个文件：\(revertedFiles.joined(separator: ", "))", "Safely rolled back to the previous turn and restored \(revertedFiles.count) file(s): \(revertedFiles.joined(separator: ", "))")
             chatSessions[sIdx].messages.append(ChatMessage(role: "system", content: summaryText))
             chatSessions[sIdx].updatedAt = Date()
             saveSessionsToDisk()
         }
+    }
+
+    // MARK: - Collapsed Notch Banner Messages
+
+    public func presentNotchMessage(_ message: NotchBannerMessage, forceReplace: Bool = false) {
+        guard !isExpanded else { return }
+        if !forceReplace, let current = activeNotchMessage, current.kind.priority > message.kind.priority {
+            return
+        }
+        notchMessageDismissTask?.cancel()
+        notchMessageDismissTask = nil
+        activeNotchMessage = message
+
+        if let delay = message.autoDismissAfter, delay > 0 {
+            let targetId = message.id
+            notchMessageDismissTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                self?.dismissNotchMessage(id: targetId)
+            }
+        }
+    }
+
+    public func dismissNotchMessage(id: UUID? = nil) {
+        if let id, activeNotchMessage?.id != id {
+            return
+        }
+        notchMessageDismissTask?.cancel()
+        notchMessageDismissTask = nil
+        activeNotchMessage = nil
     }
 }

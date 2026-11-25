@@ -266,7 +266,7 @@ public struct ActivityHeatmapView: View {
         HStack(spacing: 4) {
             Text(shortDate(day.date))
                 .foregroundStyle(Color.white.opacity(0.7))
-            Text(day.count == 0 ? "无活动" : "\(day.count) 次")
+            Text(day.count == 0 ? L10n.t("无活动", "No activity") : L10n.t("\(day.count) 次", "\(day.count)"))
                 .foregroundStyle(.white)
                 .fontWeight(.semibold)
         }
@@ -283,12 +283,12 @@ public struct ActivityHeatmapView: View {
 
     // MARK: Helpers
 
-    private static let shortDateFormatter: DateFormatter = {
+    private static func makeShortDateFormatter() -> DateFormatter {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日 EEE"
+        f.locale = L10n.locale
+        f.dateFormat = L10n.isChinese ? "M月d日 EEE" : "MMM d EEE"
         return f
-    }()
+    }
 
     private func reload() {
         if let base = remoteDays {
@@ -355,10 +355,12 @@ public struct ActivityHeatmapView: View {
 
     private func helpText(for day: ActivityDay) -> String {
         let d = shortDate(day.date)
-        return day.count == 0 ? "\(d) · 无活动" : "\(d) · \(day.count) 次活动"
+        return day.count == 0
+            ? L10n.t("\(d) · 无活动", "\(d) · No activity")
+            : L10n.t("\(d) · \(day.count) 次活动", "\(d) · \(day.count) activities")
     }
 
     private func shortDate(_ date: Date) -> String {
-        Self.shortDateFormatter.string(from: date)
+        Self.makeShortDateFormatter().string(from: date)
     }
 }

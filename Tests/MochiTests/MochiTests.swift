@@ -107,6 +107,9 @@ final class MochiTests: XCTestCase {
 
     @MainActor
     func testAttachmentsPersistenceAndToolTasks() {
+        L10n.overrideLanguage = .zhHans
+        defer { L10n.overrideLanguage = nil }
+
         let state = AgentState.shared
         state.clearChat()
         state.clearTaskHistory()
@@ -147,6 +150,8 @@ final class MochiTests: XCTestCase {
         XCTAssertTrue(decoded.customModels.isEmpty)
 
         let state = AgentState.shared
+        L10n.overrideLanguage = .zhHans
+        defer { L10n.overrideLanguage = nil }
         state.config.activeProviderId = "claude"
         state.config.save()
         let options = state.availableModelOptions
@@ -565,6 +570,9 @@ final class MochiTests: XCTestCase {
 
     @MainActor
     func testSessionOptionsPermissionsAndCatalogSwitch() throws {
+        L10n.overrideLanguage = .zhHans
+        defer { L10n.overrideLanguage = nil }
+
         let codexFull = AgentModeOption(id: "danger-full-access", label: "Full Access")
         XCTAssertEqual(codexFull.displayLabel, "完全访问权限")
         XCTAssertTrue(codexFull.isFullAccess)
@@ -643,15 +651,52 @@ final class MochiTests: XCTestCase {
         let decodedConfig = try JSONDecoder().decode(AppConfig.self, from: encodedConfig)
         XCTAssertEqual(decodedConfig.lastSelectedModelsByAgent["codex"], "gpt-5.4")
         XCTAssertEqual(decodedConfig.lastSelectedModelsByAgent["claude-code"], "claude-sonnet-4-6")
+        XCTAssertEqual(decodedConfig.appLanguage, state.config.appLanguage)
+    }
+
+    @MainActor
+    func testLocalizationAndLanguageSwitching() throws {
+        defer { L10n.overrideLanguage = nil }
+
+        L10n.overrideLanguage = .zhHans
+        XCTAssertTrue(L10n.isChinese)
+        XCTAssertEqual(L10n.shortCode, "zh")
+        XCTAssertEqual(L10n.t("中文", "English"), "中文")
+        XCTAssertEqual(AgentModeOption(id: "plan", label: "plan").displayLabel, "规划")
+        XCTAssertEqual(NotchTab.chat.label, "主页")
+        XCTAssertEqual(
+            NotificationManager.buildNotificationContent(sessionTitle: "", summary: "").title,
+            "任务已完成"
+        )
+
+        L10n.overrideLanguage = .en
+        XCTAssertFalse(L10n.isChinese)
+        XCTAssertEqual(L10n.shortCode, "en")
+        XCTAssertEqual(L10n.t("中文", "English"), "English")
+        XCTAssertEqual(AgentModeOption(id: "plan", label: "plan").displayLabel, "Plan")
+        XCTAssertEqual(NotchTab.chat.label, "Home")
+        XCTAssertEqual(
+            NotificationManager.buildNotificationContent(sessionTitle: "", summary: "").title,
+            "Task Completed"
+        )
+
+        var cfg = AppConfig.default
+        cfg.appLanguage = "en"
+        let encoded = try JSONEncoder().encode(cfg)
+        let decoded = try JSONDecoder().decode(AppConfig.self, from: encoded)
+        XCTAssertEqual(decoded.appLanguage, "en")
     }
 
     @MainActor
     func testNotificationFormatting() {
+        L10n.overrideLanguage = .zhHans
+        defer { L10n.overrideLanguage = nil }
+
         let done = NotificationManager.buildNotificationContent(
             sessionTitle: "  修复登录问题\n",
             summary: "已完成 `AuthService` 修复\n并补充了单元测试。"
         )
-        XCTAssertEqual(done.title, "Mochi · 任务已完成")
+        XCTAssertEqual(done.title, "任务已完成")
         XCTAssertEqual(done.subtitle, "修复登录问题")
         XCTAssertEqual(done.body, "已完成 AuthService 修复 并补充了单元测试。")
 
@@ -660,8 +705,101 @@ final class MochiTests: XCTestCase {
         XCTAssertEqual(long.body.count, 121)
 
         let failed = NotificationManager.buildNotificationContent(sessionTitle: "Build", summary: "", isError: true)
-        XCTAssertEqual(failed.title, "Mochi · 任务失败")
+        XCTAssertEqual(failed.title, "任务执行失败")
         XCTAssertEqual(NotificationManager.escapeAppleScriptString("a\"b\\c\nd"), "a\\\"b\\\\c d")
+
+        let termWithProc = NotificationManager.buildTerminalNotificationContent(
+            tabTitle: "  前端构建\n",
+            processName: "npm"
+        )
+        XCTAssertEqual(termWithProc.title, "前端构建 · 已完成")
+        XCTAssertEqual(termWithProc.subtitle, "")
+        XCTAssertEqual(termWithProc.body, "npm 已执行完成，点击查看输出")
+
+        let termDefault = NotificationManager.buildTerminalNotificationContent(
+            tabTitle: "",
+            processName: ""
+        )
+        XCTAssertEqual(termDefault.title, "终端任务已完成")
+        XCTAssertEqual(termDefault.subtitle, "")
+        XCTAssertEqual(termDefault.body, "命令已执行完成，点击返回终端")
+    }
+
+    @MainActor
+    func testCompactNotchMessageLayoutAndPriority() {
+        // 1. Default collapsed layout (no message)
+        let idleLayout = CompactNotchLayout.compute(
+            baseWidth: 332,
+            baseHeight: 32,
+            openWidth: 640,
+            hasPhysicalNotch: true,
+            physicalNotchWidth: 180,
+            message: nil
+        )
+        XCTAssertEqual(idleLayout.width, 332)
+        XCTAssertEqual(idleLayout.height, 32)
+        XCTAssertFalse(idleLayout.usesExtraRow)
+
+        // 2. Short message without actions widens horizontally first without extra row
+        let shortMsg = NotchBannerMessage(
+            kind: .terminalDone,
+            tone: .success,
+            badge: "终端",
+            text: "npm 完成"
+        )
+        let widenedLayout = CompactNotchLayout.compute(
+            baseWidth: 332,
+            baseHeight: 32,
+            openWidth: 640,
+            hasPhysicalNotch: true,
+            physicalNotchWidth: 180,
+            message: shortMsg
+        )
+        XCTAssertGreaterThanOrEqual(widenedLayout.width, 180 + 96 * 2)
+        XCTAssertLessThanOrEqual(widenedLayout.width, 520)
+        XCTAssertEqual(widenedLayout.height, 32)
+        XCTAssertFalse(widenedLayout.usesExtraRow)
+
+        // 3. Long message or action message widens and drops down at most 1 extra row (+32pt)
+        let actionMsg = NotchBannerMessage(
+            kind: .confirm,
+            tone: .warning,
+            badge: "确认",
+            text: "git push origin master --force",
+            primaryActionTitle: "允许",
+            secondaryActionTitle: "拒绝"
+        )
+        let twoRowLayout = CompactNotchLayout.compute(
+            baseWidth: 332,
+            baseHeight: 32,
+            openWidth: 640,
+            hasPhysicalNotch: true,
+            physicalNotchWidth: 180,
+            message: actionMsg
+        )
+        XCTAssertEqual(twoRowLayout.width, 520)
+        XCTAssertEqual(twoRowLayout.height, 32 + CompactNotchLayout.extraRowHeight)
+        XCTAssertTrue(twoRowLayout.usesExtraRow)
+
+        // 4. Priority preemption & expand dismissal
+        let state = AgentState.shared
+        let prevExpanded = state.isExpanded
+        state.isExpanded = false
+        state.dismissNotchMessage()
+
+        state.presentNotchMessage(actionMsg)
+        XCTAssertEqual(state.activeNotchMessage?.kind, .confirm)
+
+        // Lower-priority terminalDone must not overwrite active confirm unless forceReplace is true
+        state.presentNotchMessage(shortMsg)
+        XCTAssertEqual(state.activeNotchMessage?.kind, .confirm)
+
+        state.presentNotchMessage(shortMsg, forceReplace: true)
+        XCTAssertEqual(state.activeNotchMessage?.kind, .terminalDone)
+
+        state.dismissNotchMessage()
+        XCTAssertNil(state.activeNotchMessage)
+        state.isExpanded = prevExpanded
     }
 
     func testMarkdownBlockParser() {
@@ -807,6 +945,9 @@ final class MochiTests: XCTestCase {
             ],
         ]
 
+        L10n.overrideLanguage = .zhHans
+        defer { L10n.overrideLanguage = nil }
+
         let info = AccountCenterJSONParser.parse(raw)
         XCTAssertEqual(info.activeProviderId, "codex")
         XCTAssertEqual(info.bindings.count, 2)
@@ -857,6 +998,34 @@ final class MochiTests: XCTestCase {
         XCTAssertTrue(state.isModelSubmenuOpen)
         XCTAssertEqual(state.conversationCustomHeight, 520)
         XCTAssertEqual(state.attachedFiles.count, 1)
+    }
+
+    @MainActor
+    func testOnboardingConfigAndState() throws {
+        // Legacy JSON without hasCompletedOnboarding should decode as false so new users see the guide.
+        let legacyJSON = #"{"activeProviderId":"codex","workspacePath":"/tmp"}"#
+        let decoded = try JSONDecoder().decode(AppConfig.self, from: Data(legacyJSON.utf8))
+        XCTAssertFalse(decoded.hasCompletedOnboarding)
+
+        var custom = AppConfig.default
+        custom.hasCompletedOnboarding = true
+        let data = try JSONEncoder().encode(custom)
+        let roundTripped = try JSONDecoder().decode(AppConfig.self, from: data)
+        XCTAssertTrue(roundTripped.hasCompletedOnboarding)
+
+        let state = AgentState.shared
+        let prevShow = state.showOnboarding
+        let prevCompleted = state.config.hasCompletedOnboarding
+        defer {
+            state.showOnboarding = prevShow
+            state.config.hasCompletedOnboarding = prevCompleted
+        }
+
+        state.reopenOnboarding()
+        XCTAssertTrue(state.showOnboarding)
+        state.completeOnboarding()
+        XCTAssertFalse(state.showOnboarding)
+        XCTAssertTrue(state.config.hasCompletedOnboarding)
     }
 }
 

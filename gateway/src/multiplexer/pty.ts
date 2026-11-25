@@ -1,17 +1,33 @@
 import * as pty from 'node-pty';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { WebSocket } from 'ws';
 import { PtyClientFrame, PtyServerFrame } from '../../../shared/protocol.js';
 
+export type PtyActivityState = 'idle' | 'busy';
+
 export interface PtyInstance {
   sessionId: string;
+  shellName: string;
   ptyProcess: pty.IPty;
   wsClients: Set<WebSocket>;
   scrollbackBuffer: string[];
   onDataListeners: Set<(data: string) => void>;
   onExitListeners: Set<(exitCode: number, signal?: number) => void>;
   isAlive: boolean;
+  activityState: PtyActivityState;
+  foregroundProcess?: string;
+  statusTimer?: NodeJS.Timeout;
+}
+
+const KNOWN_SHELL_NAMES = new Set([
+  'zsh', 'bash', 'sh', 'fish', 'dash', 'ksh', 'tcsh', 'csh', 'nu', 'elvish', 'pwsh',
+]);
+
+function normalizeProcessName(rawName: string | undefined): string {
+  if (!rawName) return '';
+  return path.basename(rawName.trim()).replace(/^-+/, '');
 }
 
 export function stripAnsi(text: string): string {
@@ -80,14 +96,17 @@ export class PtyMultiplexer {
       throw err;
     }
 
+    const shellName = normalizeProcessName(command) || 'zsh';
     const instance: PtyInstance = {
       sessionId,
+      shellName,
       ptyProcess,
       wsClients: new Set(),
       scrollbackBuffer: [],
       onDataListeners: new Set(),
       onExitListeners: new Set(),
       isAlive: true,
+      activityState: 'idle',
     };
 
     ptyProcess.onData((data: string) => {
@@ -118,6 +137,12 @@ export class PtyMultiplexer {
 
     ptyProcess.onExit(({ exitCode, signal }) => {
       instance.isAlive = false;
+      this.stopStatusPolling(instance);
+      if (instance.activityState !== 'idle' || instance.foregroundProcess) {
+        instance.activityState = 'idle';
+        instance.foregroundProcess = undefined;
+        this.broadcastStatus(instance);
+      }
       const frame: PtyServerFrame = {
         type: 'exit',
         exitCode,
@@ -152,7 +177,8 @@ export class PtyMultiplexer {
     if (!session || !session.isAlive) {
       try {
         const defaultShell = process.env.SHELL || '/bin/zsh';
-        session = this.createSession(sessionId, defaultShell, ['-l'], process.cwd());
+        const homeDir = os.homedir() || process.env.HOME || process.cwd();
+        session = this.createSession(sessionId, defaultShell, ['-l'], homeDir);
       } catch (err) {
         // Send error frame and close
         const errFrame: PtyServerFrame = {
@@ -167,6 +193,8 @@ export class PtyMultiplexer {
     }
 
     session.wsClients.add(ws);
+    this.syncSessionStatus(session, true);
+    this.startStatusPolling(session);
 
     // Replay scrollback buffer on connect
     if (session.scrollbackBuffer.length > 0) {
@@ -187,6 +215,9 @@ export class PtyMultiplexer {
         if (frame.type === 'input') {
           if (session.isAlive) {
             session.ptyProcess.write(frame.data);
+            if (frame.data.includes('\r') || frame.data.includes('\n')) {
+              setTimeout(() => this.syncSessionStatus(session), 80);
+            }
           }
         } else if (frame.type === 'resize') {
           if (session.isAlive && frame.cols > 0 && frame.rows > 0) {
@@ -197,6 +228,7 @@ export class PtyMultiplexer {
             if (frame.signal === 'SIGINT') session.ptyProcess.kill('SIGINT');
             else if (frame.signal === 'SIGTERM') session.ptyProcess.kill('SIGTERM');
             else if (frame.signal === 'SIGKILL') session.ptyProcess.kill('SIGKILL');
+            setTimeout(() => this.syncSessionStatus(session), 60);
           }
         }
       } catch (err) {
@@ -206,11 +238,80 @@ export class PtyMultiplexer {
 
     ws.on('close', () => {
       session.wsClients.delete(ws);
+      if (session.wsClients.size === 0) {
+        this.stopStatusPolling(session);
+      }
     });
 
     ws.on('error', () => {
       session.wsClients.delete(ws);
+      if (session.wsClients.size === 0) {
+        this.stopStatusPolling(session);
+      }
     });
+  }
+
+  private detectActivity(session: PtyInstance): { state: PtyActivityState; processName?: string } {
+    if (!session.isAlive) {
+      return { state: 'idle' };
+    }
+    let rawProc = '';
+    try {
+      rawProc = session.ptyProcess.process;
+    } catch {
+      return { state: 'idle' };
+    }
+    const procName = normalizeProcessName(rawProc);
+    if (!procName || procName === session.shellName || KNOWN_SHELL_NAMES.has(procName)) {
+      return { state: 'idle' };
+    }
+    return { state: 'busy', processName: procName };
+  }
+
+  private broadcastStatus(session: PtyInstance) {
+    const frame: PtyServerFrame = {
+      type: 'status',
+      state: session.activityState,
+      ...(session.foregroundProcess ? { processName: session.foregroundProcess } : {}),
+    };
+    const serialized = JSON.stringify(frame);
+    for (const client of session.wsClients) {
+      if (client.readyState === WebSocket.OPEN) {
+        try {
+          client.send(serialized);
+        } catch {}
+      }
+    }
+  }
+
+  private syncSessionStatus(session: PtyInstance, forceBroadcast = false) {
+    const next = this.detectActivity(session);
+    const changed =
+      next.state !== session.activityState ||
+      next.processName !== session.foregroundProcess;
+    session.activityState = next.state;
+    session.foregroundProcess = next.processName;
+    if (changed || forceBroadcast) {
+      this.broadcastStatus(session);
+    }
+  }
+
+  private startStatusPolling(session: PtyInstance) {
+    if (session.statusTimer || !session.isAlive || session.wsClients.size === 0) return;
+    session.statusTimer = setInterval(() => {
+      if (!session.isAlive || session.wsClients.size === 0) {
+        this.stopStatusPolling(session);
+        return;
+      }
+      this.syncSessionStatus(session);
+    }, 400);
+  }
+
+  private stopStatusPolling(session: PtyInstance) {
+    if (session.statusTimer) {
+      clearInterval(session.statusTimer);
+      session.statusTimer = undefined;
+    }
   }
 
   public writeInput(sessionId: string, input: string) {
@@ -222,11 +323,14 @@ export class PtyMultiplexer {
 
   public killSession(sessionId: string, signal: 'SIGINT' | 'SIGTERM' | 'SIGKILL' = 'SIGTERM') {
     const session = this.sessions.get(sessionId);
-    if (session && session.isAlive) {
-      try {
-        session.ptyProcess.kill(signal);
-      } catch {}
-      session.isAlive = false;
+    if (session) {
+      this.stopStatusPolling(session);
+      if (session.isAlive) {
+        try {
+          session.ptyProcess.kill(signal);
+        } catch {}
+        session.isAlive = false;
+      }
     }
     this.sessions.delete(sessionId);
   }

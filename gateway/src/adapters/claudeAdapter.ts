@@ -1,8 +1,10 @@
 import { spawn, ChildProcess } from 'child_process';
+import { t } from '../i18n.js';
 import { BaseAgentAdapter, AgentAdapterOptions, PromptOptions } from './base.js';
 import { StreamJsonTransformer } from '../multiplexer/streamJson.js';
 import { PtyMultiplexer, PtyInstance, stripAnsi } from '../multiplexer/pty.js';
 import { filterCliNoiseChunk, isNoiseLine } from './cliOutputFilter.js';
+import { extractPromptReferences, formatPromptReferenceHints } from '../discovery/slashCatalog.js';
 
 export interface ClaudeAdapterOptions extends AgentAdapterOptions {
   ptyMultiplexer?: PtyMultiplexer;
@@ -219,8 +221,8 @@ export class ClaudeAdapter extends BaseAgentAdapter {
             confirmationId: confId,
             kind: 'ask',
             tool: toolName,
-            command: questions[0]?.question || 'Claude Code 需要你的确认',
-            reason: questions[0]?.header || '请回答以下问题以继续',
+            command: questions[0]?.question || t('Claude Code 需要你的确认', 'Claude Code needs your confirmation'),
+            reason: questions[0]?.header || t('请回答以下问题以继续', 'Please answer the following to continue'),
             questions,
             subagentId: parentToolUseId,
             subagentName,
@@ -239,7 +241,7 @@ export class ClaudeAdapter extends BaseAgentAdapter {
           if (planContent) {
             this.onEvent({
               type: 'plan_update',
-              title: '实施计划',
+              title: t('实施计划', 'Implementation Plan'),
               content: planContent,
               isComplete: true,
             });
@@ -264,8 +266,8 @@ export class ClaudeAdapter extends BaseAgentAdapter {
             confirmationId: confId,
             kind: 'plan',
             tool: toolName,
-            command: '批准实施计划',
-            reason: 'Claude Code 已完成规划，请审阅后决定是否开始执行',
+            command: t('批准实施计划', 'Approve Implementation Plan'),
+            reason: t('Claude Code 已完成规划，请审阅后决定是否开始执行', 'Claude Code finished planning. Review and decide whether to proceed'),
             planContent,
             subagentId: parentToolUseId,
             subagentName,
@@ -310,10 +312,10 @@ export class ClaudeAdapter extends BaseAgentAdapter {
           path: filePath,
           diff: diffPreview,
           command: summary,
-          reason: `Claude Code 请求执行 ${toolName}`,
+          reason: t(`Claude Code 请求执行 ${toolName}`, `Claude Code requests to run ${toolName}`),
           options: [
-            { id: 'allow_once', label: '允许', kind: 'allow_once' },
-            { id: 'reject', label: '拒绝', kind: 'reject_once' },
+            { id: 'allow_once', label: t('允许', 'Allow'), kind: 'allow_once' },
+            { id: 'reject', label: t('拒绝', 'Deny'), kind: 'reject_once' },
           ],
           subagentId: parentToolUseId,
           subagentName,
@@ -345,6 +347,17 @@ export class ClaudeAdapter extends BaseAgentAdapter {
     this.onEvent({ type: 'status', status: 'thinking' });
 
     let fullPrompt = options.prompt;
+    const { matchedSkills, matchedPlugins, matchedMcps } = extractPromptReferences(
+      fullPrompt,
+      this.providerId || 'claude-code',
+      this.cwd
+    );
+    fullPrompt += formatPromptReferenceHints({
+      skills: matchedSkills,
+      plugins: matchedPlugins,
+      mcps: matchedMcps,
+      includeSkills: true,
+    });
     if (options.attachments && options.attachments.length > 0) {
       const filesDesc = options.attachments.map((a) => `- ${a.name} (${a.path})`).join('\n');
       fullPrompt += `\n\nAttachments:\n${filesDesc}`;

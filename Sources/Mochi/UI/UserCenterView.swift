@@ -119,7 +119,6 @@ struct UserCenterView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .coordinateSpace(name: "userCenterSpace")
         .overlay {
             if let picker = activePicker {
@@ -347,7 +346,7 @@ struct UserCenterView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(isSaving)
-                    .help("保存并切换")
+                    .help(L10n.t("保存并切换", "Save & Switch"))
                 }
 
                 Button {
@@ -357,7 +356,7 @@ struct UserCenterView: View {
                         if isSaving {
                             ProgressView().controlSize(.mini)
                         }
-                        Text(isSaving ? "保存中…" : "保存配置")
+                        Text(isSaving ? L10n.t("保存中…", "Saving…") : L10n.t("保存配置", "Save Config"))
                             .font(OpenCodeTheme.Typography.uiSemibold)
                     }
                     .foregroundStyle(Color.black)
@@ -381,7 +380,7 @@ struct UserCenterView: View {
     private var loadingState: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
-            Text("正在读取账号信息…")
+            Text(L10n.t("正在读取账号信息…", "Loading account info…"))
                 .font(OpenCodeTheme.Typography.ui)
                 .foregroundStyle(Color.white.opacity(0.45))
         }
@@ -389,7 +388,7 @@ struct UserCenterView: View {
     }
 
     private var emptyState: some View {
-        Text("未发现可用 Agent 绑定")
+        Text(L10n.t("未发现可用 Agent 绑定", "No Agent bindings found"))
             .font(OpenCodeTheme.Typography.ui)
             .foregroundStyle(Color.white.opacity(0.36))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -505,7 +504,7 @@ struct UserCenterView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 11))
-                    Text("使用中")
+                    Text(L10n.t("使用中", "Active"))
                         .font(OpenCodeTheme.Typography.uiMedium)
                 }
                 .foregroundStyle(Color(red: 0.45, green: 0.84, blue: 0.56))
@@ -516,7 +515,7 @@ struct UserCenterView: View {
                 Button {
                     Task { await saveConfig(for: binding, setActive: true) }
                 } label: {
-                    userCenterActionCapsule(title: "设为当前")
+                    userCenterActionCapsule(title: L10n.t("设为当前", "Set Active"))
                 }
                 .buttonStyle(.plain)
                 .disabled(isSaving)
@@ -535,7 +534,7 @@ struct UserCenterView: View {
                             .foregroundStyle(Color.white.opacity(0.55))
                     }
                     .buttonStyle(.plain)
-                    .help("中断下载")
+                    .help(L10n.t("中断下载", "Cancel Download"))
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 28)
@@ -547,7 +546,7 @@ struct UserCenterView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.down.circle.fill")
                             .font(.system(size: 11))
-                        Text("一键下载")
+                        Text(L10n.t("一键下载", "Install"))
                             .font(OpenCodeTheme.Typography.uiMedium)
                     }
                     .foregroundStyle(OpenCodeTheme.textStrong)
@@ -557,7 +556,7 @@ struct UserCenterView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isSaving)
-                .help("在后台下载并安装 \(binding.agentName) CLI")
+                .help(L10n.t("在后台下载并安装 \(binding.agentName) CLI", "Download and install \(binding.agentName) CLI in background"))
             }
         }
         .padding(.horizontal, 12)
@@ -579,7 +578,7 @@ struct UserCenterView: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .help("上一个")
+            .help(L10n.t("上一个", "Previous"))
 
             HStack(spacing: 5) {
                 ForEach(Array(bindings.enumerated()), id: \.element.id) { index, binding in
@@ -609,7 +608,7 @@ struct UserCenterView: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .help("下一个")
+            .help(L10n.t("下一个", "Next"))
         }
     }
 
@@ -619,14 +618,14 @@ struct UserCenterView: View {
         if usesConnectCatalog(for: binding) {
             return "/connect"
         }
-        return "官方登录"
+        return L10n.t("官方登录", "Official Login")
     }
 
     private func loginButtonTitle(for binding: AgentAccountBindingInfo) -> String {
         if usesConnectCatalog(for: binding) {
-            return "打开 /connect 选择器"
+            return L10n.t("打开 /connect 选择器", "Open /connect Picker")
         }
-        return "登录官方账户"
+        return L10n.t("登录官方账户", "Official Account")
     }
 
     private func connectMethodLabel(_ methods: [String]) -> String {
@@ -645,7 +644,7 @@ struct UserCenterView: View {
     private func connectionModeSwitcher(for binding: AgentAccountBindingInfo) -> some View {
         let isConnect = usesConnectCatalog(for: binding)
         let leftTitle = isConnect ? "OAuth" : officialTabTitle(for: binding)
-        let rightTitle = isConnect ? "Provider" : "自定义 API"
+        let rightTitle = isConnect ? "Provider" : L10n.t("自定义 API", "Custom API")
         return HStack(spacing: 4) {
             modeSwitchPill(title: leftTitle, selected: !useCustomApiMode) {
                 withAnimation(.easeOut(duration: 0.16)) {
@@ -713,7 +712,7 @@ struct UserCenterView: View {
                             multiProviderSection(
                                 for: binding,
                                 editable: editable,
-                                title: "Other · 自定义端点"
+                                title: L10n.t("Other · 自定义端点", "Other · Custom Endpoint")
                             )
                         }
                     }
@@ -725,7 +724,7 @@ struct UserCenterView: View {
                     if useCustomApiMode && editable?.supportsMultiProvider == true, let editable {
                         multiProviderSection(for: binding, editable: editable)
                     } else if useCustomApiMode && (editable?.canEditBaseUrl == true || editable?.canEditApiKey == true || binding.localApi != nil) {
-                        sectionCard(title: "接入") {
+                        sectionCard(title: L10n.t("接入", "Connection")) {
                             VStack(alignment: .leading, spacing: 7) {
                                 if let local = binding.localApi {
                                     HStack(spacing: 5) {
@@ -754,11 +753,11 @@ struct UserCenterView: View {
                                         label: "Base URL",
                                         text: $draftBaseUrl,
                                         mono: true,
-                                        help: "仅使用本地代理或第三方兼容端点时填写；官方订阅登录可留空"
+                                        help: L10n.t("仅使用本地代理或第三方兼容端点时填写；官方订阅登录可留空", "For local proxies or third-party endpoints only; leave blank for official subscription")
                                     )
                                     if draftBaseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                         && hasOfficialLogin(for: binding) {
-                                        Text("当前使用官方登录，无需填写自定义端点")
+                                        Text(L10n.t("当前使用官方登录，无需填写自定义端点", "Using official login; custom endpoint not needed"))
                                             .font(.system(size: 10.5))
                                             .foregroundStyle(Color.white.opacity(0.36))
                                     }
@@ -776,7 +775,7 @@ struct UserCenterView: View {
                                                 .font(OpenCodeTheme.Typography.ui)
                                                 .foregroundStyle(Color.white.opacity(0.45))
                                             InfoHelpBadge(
-                                                text: "仅使用 API Key 或第三方端点时填写；官方订阅登录可留空",
+                                                text: L10n.t("仅使用 API Key 或第三方端点时填写；官方订阅登录可留空", "For API key or third-party endpoints only; leave blank for official subscription"),
                                                 activeHelpTip: $activeHelpTip
                                             )
                                             Spacer(minLength: 8)
@@ -784,7 +783,7 @@ struct UserCenterView: View {
                                                 Button {
                                                     Task { await clearApiKeyOnly(for: binding) }
                                                 } label: {
-                                                    Text("清除")
+                                                    Text(L10n.t("清除", "Clear"))
                                                         .font(OpenCodeTheme.Typography.micro)
                                                         .foregroundStyle(Color(red: 0.95, green: 0.50, blue: 0.48))
                                                         .padding(.horizontal, 7)
@@ -794,12 +793,12 @@ struct UserCenterView: View {
                                                 .buttonStyle(.plain)
                                                 .disabled(isSaving)
                                             }
-                                            Text(editable.hasApiKey ? "已配置" : "未配置")
+                                            Text(editable.hasApiKey ? L10n.t("已配置", "Configured") : L10n.t("未配置", "Not Set"))
                                                 .font(OpenCodeTheme.Typography.micro)
                                                 .foregroundStyle(Color.white.opacity(0.42))
                                         }
 
-                                        SecureField(editable.hasApiKey ? "已保存（留空则保持不变）" : "输入 API Key", text: $draftApiKey)
+                                        SecureField(editable.hasApiKey ? L10n.t("已保存（留空则保持不变）", "Saved (leave blank to keep)") : L10n.t("输入 API Key", "Enter API Key"), text: $draftApiKey)
                                             .textFieldStyle(.plain)
                                             .font(OpenCodeTheme.Typography.mono)
                                             .foregroundStyle(OpenCodeTheme.textStrong)
@@ -819,7 +818,7 @@ struct UserCenterView: View {
                                             Button {
                                                 Task { _ = await AgentClient.shared.refreshAccountCenter(force: true) }
                                             } label: {
-                                                Text(state.isAccountCenterLoading ? "检测中…" : "检测连接")
+                                                Text(state.isAccountCenterLoading ? L10n.t("检测中…", "Checking…") : L10n.t("检测连接", "Test Connection"))
                                                     .font(OpenCodeTheme.Typography.micro)
                                                     .foregroundStyle(Color.white.opacity(0.76))
                                                     .frame(maxWidth: .infinity)
@@ -834,7 +833,7 @@ struct UserCenterView: View {
                                             Button {
                                                 Task { await resetToOfficial(for: binding) }
                                             } label: {
-                                                Text("切回官方")
+                                                Text(L10n.t("切回官方", "Use Official"))
                                                     .font(OpenCodeTheme.Typography.micro)
                                                     .foregroundStyle(Color.white.opacity(0.68))
                                                     .frame(maxWidth: .infinity)
@@ -857,7 +856,7 @@ struct UserCenterView: View {
                 let hasLogin = hasOfficialLogin(for: binding)
                 // Connect-catalog agents manage auth in the /connect section; keep a light account summary only.
                 if !connectMode, !useCustomApiMode, (!info.isEmpty || (binding.isAvailable && canLogin)) {
-                    sectionCard(title: "账户") {
+                    sectionCard(title: L10n.t("账户", "Account")) {
                         VStack(alignment: .leading, spacing: 0) {
                             if !info.isEmpty {
                                 rowsList(info)
@@ -866,11 +865,11 @@ struct UserCenterView: View {
                                 }
                             } else if canLogin {
                                 HStack {
-                                    Text("官方账号")
+                                    Text(L10n.t("官方账号", "Official Account"))
                                         .font(OpenCodeTheme.Typography.body)
                                         .foregroundStyle(Color.white.opacity(0.5))
                                     Spacer()
-                                    Text("未登录")
+                                    Text(L10n.t("未登录", "Not Signed In"))
                                         .font(OpenCodeTheme.Typography.micro)
                                         .foregroundStyle(Color.white.opacity(0.38))
                                 }
@@ -890,7 +889,7 @@ struct UserCenterView: View {
                                             Button {
                                                 Task { await runAuthAction(for: binding, action: "switch_account") }
                                             } label: {
-                                                Text("切换账户")
+                                                Text(L10n.t("切换账户", "Switch Account"))
                                                     .font(OpenCodeTheme.Typography.uiMedium)
                                                     .foregroundStyle(Color.white.opacity(0.84))
                                                     .frame(maxWidth: .infinity)
@@ -919,7 +918,7 @@ struct UserCenterView: View {
                                         Button {
                                             Task { await runAuthAction(for: binding, action: "logout") }
                                         } label: {
-                                            Text("退出账户")
+                                            Text(L10n.t("退出账户", "Sign Out"))
                                                 .font(OpenCodeTheme.Typography.uiMedium)
                                                 .foregroundStyle(Color(red: 0.95, green: 0.50, blue: 0.48))
                                                 .frame(maxWidth: .infinity)
@@ -934,7 +933,7 @@ struct UserCenterView: View {
                                         Button {
                                             Task { await resetToOfficial(for: binding) }
                                         } label: {
-                                            Text("清除本地 API 并切回官方")
+                                            Text(L10n.t("清除本地 API 并切回官方", "Clear Local API & Use Official"))
                                                 .font(OpenCodeTheme.Typography.uiMedium)
                                                 .foregroundStyle(Color.white.opacity(0.84))
                                                 .frame(maxWidth: .infinity)
@@ -947,7 +946,7 @@ struct UserCenterView: View {
                                 }
                                 .padding(.vertical, 7)
                             } else if canLogin && !binding.isAvailable && !info.isEmpty {
-                                Text("CLI 未就绪，安装或修复 CLI 后可在此登录与切换账户")
+                                Text(L10n.t("CLI 未就绪，安装或修复 CLI 后可在此登录与切换账户", "CLI not ready. Install or repair CLI to sign in"))
                                     .font(OpenCodeTheme.Typography.micro)
                                     .foregroundStyle(Color.white.opacity(0.38))
                                     .padding(.vertical, 6)
@@ -956,26 +955,26 @@ struct UserCenterView: View {
                     }
                 } else if connectMode {
                     let statusRows = info.filter {
-                        $0.label == "默认模型"
-                            || $0.label == "轻量模型"
-                            || $0.label == "思考强度"
-                            || $0.label == "CLI 版本"
-                            || $0.label == "已装扩展包"
-                            || $0.label.contains("套餐")
+                        $0.label == "默认模型" || $0.label == "Default Model"
+                            || $0.label == "轻量模型" || $0.label == "Lightweight Model"
+                            || $0.label == "思考强度" || $0.label == "Thinking Effort"
+                            || $0.label == "CLI 版本" || $0.label == "CLI Version"
+                            || $0.label == "已装扩展包" || $0.label == "Installed Packages"
+                            || $0.label.contains("套餐") || $0.label.lowercased().contains("plan")
                     }
                     if !statusRows.isEmpty {
-                        sectionCard(title: "状态") {
+                        sectionCard(title: L10n.t("状态", "Status")) {
                             rowsList(statusRows)
                         }
                     }
                 }
 
                 if let editable, editable.canEditModel || editable.canEditEffort || !visibleSettings.isEmpty {
-                    sectionCard(title: "配置") {
+                    sectionCard(title: L10n.t("配置", "Configuration")) {
                         VStack(spacing: 0) {
                             if editable.canEditModel {
                                 choiceSelectRow(
-                                    label: "默认模型",
+                                    label: L10n.t("默认模型", "Default Model"),
                                     selection: $draftModel,
                                     choices: editable.modelChoices,
                                     icon: "sparkles",
@@ -987,7 +986,7 @@ struct UserCenterView: View {
                             }
                             if editable.canEditEffort {
                                 choiceSelectRow(
-                                    label: binding.agentId.contains("codex") ? "推理强度" : "思考强度",
+                                    label: binding.agentId.contains("codex") ? L10n.t("推理强度", "Reasoning Effort") : L10n.t("思考强度", "Thinking Effort"),
                                     selection: $draftEffort,
                                     choices: editable.effortChoices,
                                     icon: "brain"
@@ -1016,7 +1015,7 @@ struct UserCenterView: View {
                 }
 
                 if !binding.limits.isEmpty {
-                    sectionCard(title: "限额") {
+                    sectionCard(title: L10n.t("限额", "Quota & Limits")) {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(binding.limits.enumerated()), id: \.offset) { _, limit in
                                 limitRow(limit)
@@ -1026,12 +1025,14 @@ struct UserCenterView: View {
                     }
                 }
 
+                generalLanguageSection
+
                 if !binding.isAvailable {
                     let normId = AppConfig.normalizeProviderId(binding.agentId)
                     HStack(spacing: 8) {
                         if let progress = installProgressByAgent[normId] {
                             CircularInstallProgressRing(progress: progress)
-                            Text(installStageByAgent[normId] ?? "正在下载安装…")
+                            Text(installStageByAgent[normId] ?? L10n.t("正在下载安装…", "Downloading & installing…"))
                                 .font(OpenCodeTheme.Typography.micro)
                                 .foregroundStyle(Color.white.opacity(0.72))
                             Spacer()
@@ -1042,7 +1043,7 @@ struct UserCenterView: View {
                             Button {
                                 cancelInstall(for: binding)
                             } label: {
-                                Text("中断")
+                                Text(L10n.t("中断", "Cancel"))
                                     .font(OpenCodeTheme.Typography.micro)
                                     .foregroundStyle(Color(red: 0.95, green: 0.50, blue: 0.48))
                                     .padding(.horizontal, 8)
@@ -1051,14 +1052,14 @@ struct UserCenterView: View {
                             }
                             .buttonStyle(.plain)
                         } else {
-                            Text("CLI 未安装或路径已失效")
+                            Text(L10n.t("CLI 未安装或路径已失效", "CLI not installed or path invalid"))
                                 .font(OpenCodeTheme.Typography.micro)
                                 .foregroundStyle(Color.white.opacity(0.42))
                             Spacer()
                             Button {
                                 triggerInstall(for: binding)
                             } label: {
-                                Text("一键下载 CLI")
+                                Text(L10n.t("一键下载 CLI", "Install CLI"))
                                     .font(OpenCodeTheme.Typography.micro)
                                     .foregroundStyle(Color.white.opacity(0.86))
                                     .padding(.horizontal, 9)
@@ -1095,9 +1096,9 @@ struct UserCenterView: View {
         if let account = binding.accountIdMasked, !account.isEmpty { return true }
         return binding.details.contains {
             $0.label.contains("ChatGPT")
-                || $0.label.contains("Claude 订阅")
+                || $0.label.contains("Claude 订阅") || $0.label.contains("Claude Subscription")
                 || $0.label == "OAuth Provider"
-                || ($0.label == "认证类型" && $0.value.lowercased().contains("oauth"))
+                || (($0.label == "认证类型" || $0.label == "Auth Type") && $0.value.lowercased().contains("oauth"))
         }
     }
 
@@ -1119,7 +1120,7 @@ struct UserCenterView: View {
         )
         await MainActor.run {
             isSaving = false
-            saveMessage = result.message ?? (result.ok ? "操作完成" : "操作失败")
+            saveMessage = result.message ?? (result.ok ? L10n.t("操作完成", "Done") : L10n.t("操作失败", "Operation failed"))
         }
     }
 
@@ -1143,7 +1144,7 @@ struct UserCenterView: View {
                 action: "cancel_install"
             )
             await MainActor.run {
-                saveMessage = res.message ?? "已中断安装"
+                saveMessage = res.message ?? L10n.t("已中断安装", "Installation cancelled")
             }
         }
     }
@@ -1152,7 +1153,7 @@ struct UserCenterView: View {
         let normId = AppConfig.normalizeProviderId(binding.agentId)
         await MainActor.run {
             installProgressByAgent[normId] = 0.08
-            installStageByAgent[normId] = "准备下载…"
+            installStageByAgent[normId] = L10n.t("准备下载…", "Preparing download…")
             saveMessage = nil
         }
         let startResult = await AgentClient.shared.performAccountAction(
@@ -1163,7 +1164,7 @@ struct UserCenterView: View {
             await MainActor.run {
                 installProgressByAgent.removeValue(forKey: normId)
                 installStageByAgent.removeValue(forKey: normId)
-                saveMessage = startResult.message ?? "启动安装失败"
+                saveMessage = startResult.message ?? L10n.t("启动安装失败", "Failed to start installation")
             }
             return
         }
@@ -1188,7 +1189,7 @@ struct UserCenterView: View {
                 await MainActor.run {
                     withAnimation(.easeOut(duration: 0.2)) {
                         installProgressByAgent[normId] = 1.0
-                        installStageByAgent[normId] = "安装完成"
+                        installStageByAgent[normId] = L10n.t("安装完成", "Installed")
                     }
                 }
                 _ = await AgentClient.shared.refreshDiscoveredAgents(force: true)
@@ -1196,14 +1197,14 @@ struct UserCenterView: View {
                 await MainActor.run {
                     installProgressByAgent.removeValue(forKey: normId)
                     installStageByAgent.removeValue(forKey: normId)
-                    saveMessage = st.message ?? "\(binding.agentName) 安装完成"
+                    saveMessage = st.message ?? L10n.t("\(binding.agentName) 安装完成", "\(binding.agentName) installed")
                 }
                 return
             } else if st.status == "error" {
                 await MainActor.run {
                     installProgressByAgent.removeValue(forKey: normId)
                     installStageByAgent.removeValue(forKey: normId)
-                    saveMessage = st.message ?? "\(binding.agentName) 安装失败"
+                    saveMessage = st.message ?? L10n.t("\(binding.agentName) 安装失败", "\(binding.agentName) installation failed")
                 }
                 return
             } else {
@@ -1234,7 +1235,7 @@ struct UserCenterView: View {
             if result.ok {
                 draftBaseUrl = ""
             }
-            saveMessage = result.ok ? "已切回官方配置" : (result.message ?? "操作失败")
+            saveMessage = result.ok ? L10n.t("已切回官方配置", "Switched back to official config") : (result.message ?? L10n.t("操作失败", "Operation failed"))
         }
     }
 
@@ -1250,7 +1251,7 @@ struct UserCenterView: View {
         await MainActor.run {
             isSaving = false
             draftApiKey = ""
-            saveMessage = result.ok ? "已清除 API Key" : (result.message ?? "清除失败")
+            saveMessage = result.ok ? L10n.t("已清除 API Key", "API Key cleared") : (result.message ?? L10n.t("清除失败", "Failed to clear"))
         }
     }
 
@@ -1291,7 +1292,7 @@ struct UserCenterView: View {
         )
         await MainActor.run {
             isSaving = false
-            saveMessage = result.ok ? (result.message ?? "已保存") : (result.message ?? "保存失败")
+            saveMessage = result.ok ? (result.message ?? L10n.t("已保存", "Saved")) : (result.message ?? L10n.t("保存失败", "Save failed"))
             if result.ok {
                 draftApiKey = ""
                 providerTestResult = nil
@@ -1364,7 +1365,7 @@ struct UserCenterView: View {
         }()
         let isTruncated = matchedItems.count > visibleItems.count
 
-        let sectionTitle = oauthOnly ? "OAuth 账户" : "Provider 列表"
+        let sectionTitle = oauthOnly ? L10n.t("OAuth 账户", "OAuth Accounts") : L10n.t("Provider 列表", "Providers")
         let expandAnimation = Animation.spring(response: 0.34, dampingFraction: 0.88)
         if oauthOnly && allItems.isEmpty {
             EmptyView()
@@ -1376,7 +1377,7 @@ struct UserCenterView: View {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 10.5))
                             .foregroundStyle(Color.white.opacity(0.36))
-                        TextField(oauthOnly ? "搜索 OAuth 服务…" : "搜索 Provider（如 deepseek、groq…）", text: connectSearchTextBinding)
+                        TextField(oauthOnly ? L10n.t("搜索 OAuth 服务…", "Search OAuth services…") : L10n.t("搜索 Provider（如 deepseek、groq…）", "Search providers (e.g. deepseek, groq…)"), text: connectSearchTextBinding)
                             .textFieldStyle(.plain)
                             .font(OpenCodeTheme.Typography.micro)
                             .foregroundStyle(OpenCodeTheme.textStrong)
@@ -1408,7 +1409,7 @@ struct UserCenterView: View {
                 }
 
                 if visibleItems.isEmpty {
-                    Text(oauthOnly ? "未找到匹配的 OAuth 服务" : "未找到匹配的 Provider")
+                    Text(oauthOnly ? L10n.t("未找到匹配的 OAuth 服务", "No matching OAuth services") : L10n.t("未找到匹配的 Provider", "No matching providers"))
                         .font(OpenCodeTheme.Typography.micro)
                         .foregroundStyle(Color.white.opacity(0.42))
                         .padding(.vertical, 10)
@@ -1423,15 +1424,15 @@ struct UserCenterView: View {
                                     .lineLimit(1)
 
                                 if item.isCustom && !editable.customProviders.isEmpty {
-                                    Text("\(editable.customProviders.count) 个端点")
+                                    Text(L10n.t("\(editable.customProviders.count) 个端点", "\(editable.customProviders.count) endpoint(s)"))
                                         .font(OpenCodeTheme.Typography.micro)
                                         .foregroundStyle(Color.white.opacity(0.38))
                                 } else if item.status == "connected" {
-                                    Text(item.authType == "environment" ? "内置免费" : "已连接")
+                                    Text(item.authType == "environment" ? L10n.t("内置免费", "Built-in Free") : L10n.t("已连接", "Connected"))
                                         .font(OpenCodeTheme.Typography.micro)
                                         .foregroundStyle(Color.white.opacity(0.42))
                                 } else if item.status == "env" {
-                                    Text("环境变量")
+                                    Text(L10n.t("环境变量", "Env Var"))
                                         .font(OpenCodeTheme.Typography.micro)
                                         .foregroundStyle(Color.white.opacity(0.42))
                                 }
@@ -1448,7 +1449,7 @@ struct UserCenterView: View {
                                         }
                                     } label: {
                                         userCenterActionCapsule(
-                                            title: showConnectCustomEditor ? "收起" : "配置",
+                                            title: showConnectCustomEditor ? L10n.t("收起", "Collapse") : L10n.t("配置", "Configure"),
                                             chevron: "chevron.up.chevron.down",
                                             emphasized: showConnectCustomEditor
                                         )
@@ -1459,7 +1460,7 @@ struct UserCenterView: View {
                                         HStack(spacing: 4) {
                                             Image(systemName: "lock.fill")
                                                 .font(.system(size: 9.5))
-                                            Text("已锁定")
+                                            Text(L10n.t("已锁定", "Locked"))
                                                 .font(OpenCodeTheme.Typography.micro)
                                         }
                                         .foregroundStyle(Color.white.opacity(0.32))
@@ -1487,7 +1488,7 @@ struct UserCenterView: View {
                                                     }
                                                 }
                                             } label: {
-                                                userCenterActionCapsule(title: oauthOnly ? "重连" : "改 Key")
+                                                userCenterActionCapsule(title: oauthOnly ? L10n.t("重连", "Reconnect") : L10n.t("改 Key", "Edit Key"))
                                             }
                                             .buttonStyle(.plain)
                                             .disabled(isSaving)
@@ -1496,7 +1497,7 @@ struct UserCenterView: View {
                                                 Task { await runAuthAction(for: binding, action: "logout", provider: item.id) }
                                             } label: {
                                                 userCenterActionCapsule(
-                                                    title: "断开",
+                                                    title: L10n.t("断开", "Disconnect"),
                                                     foreground: Color(red: 0.95, green: 0.50, blue: 0.48)
                                                 )
                                             }
@@ -1528,7 +1529,7 @@ struct UserCenterView: View {
                                         }
                                     } label: {
                                         userCenterActionCapsule(
-                                            title: item.status == "env" ? "改存本地" : "连接"
+                                            title: item.status == "env" ? L10n.t("改存本地", "Save Locally") : L10n.t("连接", "Connect")
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -1539,7 +1540,7 @@ struct UserCenterView: View {
 
                             if !oauthOnly && !item.isCustom && editingApiKeyProviderId == item.id {
                                 HStack(spacing: 6) {
-                                    SecureField("输入 \(item.name) API Key", text: $providerApiKeyDraft)
+                                    SecureField(L10n.t("输入 \(item.name) API Key", "Enter \(item.name) API Key"), text: $providerApiKeyDraft)
                                         .textFieldStyle(.plain)
                                         .font(OpenCodeTheme.Typography.micro)
                                         .foregroundStyle(OpenCodeTheme.textStrong)
@@ -1569,7 +1570,7 @@ struct UserCenterView: View {
                                             }
                                         }
                                     } label: {
-                                        userCenterActionCapsule(title: "保存")
+                                        userCenterActionCapsule(title: L10n.t("保存", "Save"))
                                     }
                                     .buttonStyle(.plain)
                                     .disabled(isSaving || providerApiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -1580,7 +1581,7 @@ struct UserCenterView: View {
                                             providerApiKeyDraft = ""
                                         }
                                     } label: {
-                                        userCenterActionCapsule(title: "取消", foreground: Color.white.opacity(0.6))
+                                        userCenterActionCapsule(title: L10n.t("取消", "Cancel"), foreground: Color.white.opacity(0.6))
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -1602,7 +1603,7 @@ struct UserCenterView: View {
 
                 if isTruncated {
                     divider()
-                    Text("已显示前 \(visibleItems.count) 项（共 \(matchedItems.count) 项），输入关键词可搜索全部")
+                    Text(L10n.t("已显示前 \(visibleItems.count) 项（共 \(matchedItems.count) 项），输入关键词可搜索全部", "Showing \(visibleItems.count) of \(matchedItems.count); type to search all"))
                         .font(OpenCodeTheme.Typography.micro)
                         .foregroundStyle(Color.white.opacity(0.42))
                         .padding(.vertical, 6)
@@ -1619,7 +1620,7 @@ struct UserCenterView: View {
                         }
                     } label: {
                         HStack(spacing: 5) {
-                            Text(showAllConnectProviders ? "收起" : "展开全部 (+\(hiddenCount))")
+                            Text(showAllConnectProviders ? L10n.t("收起", "Show Less") : L10n.t("展开全部 (+\(hiddenCount))", "Show All (+\(hiddenCount))"))
                                 .font(OpenCodeTheme.Typography.uiMedium)
                                 .foregroundStyle(Color.white.opacity(0.82))
                             Image(systemName: showAllConnectProviders ? "chevron.up" : "chevron.down")
@@ -1639,7 +1640,7 @@ struct UserCenterView: View {
 
                 if !binding.isAvailable {
                     divider()
-                    Text(oauthOnly ? "安装 CLI 后可在此登录 OAuth 账户" : "安装 CLI 后可在此配置 Provider API Key")
+                    Text(oauthOnly ? L10n.t("安装 CLI 后可在此登录 OAuth 账户", "Install CLI to sign in with OAuth here") : L10n.t("安装 CLI 后可在此配置 Provider API Key", "Install CLI to configure Provider API Keys here"))
                         .font(OpenCodeTheme.Typography.micro)
                         .foregroundStyle(Color.white.opacity(0.38))
                         .padding(.vertical, 6)
@@ -1675,19 +1676,19 @@ struct UserCenterView: View {
     private var piProtocolFormatSection: some View {
         let effectiveProtocol = draftApiType.isEmpty ? "openai-completions" : draftApiType
         let options: [(id: String, title: String, desc: String)] = [
-            ("openai-completions", "OpenAI Chat", "兼容 /v1/chat/completions（中转站、DeepSeek、Ollama 等通用）"),
-            ("openai-responses", "OpenAI Responses", "兼容 /v1/responses（新版 OpenAI Responses 协议）"),
-            ("anthropic-messages", "Anthropic", "兼容 /v1/messages（Claude 官方或 Anthropic 协议中转）")
+            ("openai-completions", "OpenAI Chat", L10n.t("兼容 /v1/chat/completions（中转站、DeepSeek、Ollama 等通用）", "Compatible with /v1/chat/completions (OpenAI, DeepSeek, Ollama, etc.)")),
+            ("openai-responses", "OpenAI Responses", L10n.t("兼容 /v1/responses（新版 OpenAI Responses 协议）", "Compatible with /v1/responses (New OpenAI Responses API)")),
+            ("anthropic-messages", "Anthropic", L10n.t("兼容 /v1/messages（Claude 官方或 Anthropic 协议中转）", "Compatible with /v1/messages (Claude or Anthropic-compatible proxies)"))
         ]
         let activeDesc = options.first(where: { $0.id == effectiveProtocol })?.desc ?? options[0].desc
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                Text("API 协议格式")
+                Text(L10n.t("API 协议格式", "API Protocol"))
                     .font(OpenCodeTheme.Typography.ui)
                     .foregroundStyle(Color.white.opacity(0.45))
                 InfoHelpBadge(
-                    text: "选择该端点使用的请求协议格式，绝大多数中转站选 OpenAI Chat 即可",
+                    text: L10n.t("选择该端点使用的请求协议格式，绝大多数中转站选 OpenAI Chat 即可", "Select the request protocol format; OpenAI Chat works for most proxies"),
                     activeHelpTip: $activeHelpTip
                 )
             }
@@ -1716,12 +1717,12 @@ struct UserCenterView: View {
     private func multiProviderSection(
         for binding: AgentAccountBindingInfo,
         editable: AgentEditableConfigInfo,
-        title: String = "自定义 Provider"
+        title: String = L10n.t("自定义 Provider", "Custom Provider")
     ) -> some View {
         let isPi = AppConfig.normalizeProviderId(binding.agentId) == "pi"
         if let currentPid = selectedProviderId {
             let isCreating = currentPid == "__new__"
-            sectionCard(title: isCreating ? "新增自定义 Provider" : "编辑 Provider · \(currentPid)") {
+            sectionCard(title: isCreating ? L10n.t("新增自定义 Provider", "New Custom Provider") : L10n.t("编辑 Provider · \(currentPid)", "Edit Provider · \(currentPid)")) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Button {
@@ -1735,7 +1736,7 @@ struct UserCenterView: View {
                                 Image(systemName: "chevron.left")
                                     .font(.system(size: 9, weight: .semibold))
                                     .foregroundStyle(Color.white.opacity(0.42))
-                                Text("返回 Provider 列表")
+                                Text(L10n.t("返回 Provider 列表", "Back to Providers"))
                                     .font(OpenCodeTheme.Typography.uiMedium)
                                     .foregroundStyle(Color.white.opacity(0.82))
                             }
@@ -1781,7 +1782,7 @@ struct UserCenterView: View {
                                     Image(systemName: "bolt.horizontal.fill")
                                         .font(.system(size: 10, weight: .semibold))
                                 }
-                                Text(isTestingProvider ? "测试中…" : "测试连接")
+                                Text(isTestingProvider ? L10n.t("测试中…", "Testing…") : L10n.t("测试连接", "Test Connection"))
                                     .font(OpenCodeTheme.Typography.uiMedium)
                             }
                             .foregroundStyle(Color.white.opacity(0.88))
@@ -1816,7 +1817,7 @@ struct UserCenterView: View {
                             label: "Provider ID",
                             text: $draftProviderId,
                             mono: true,
-                            help: "填写自定义名称（如 ollama、openrouter、deepseek）"
+                            help: L10n.t("填写自定义名称（如 ollama、openrouter、deepseek）", "Custom identifier (e.g. ollama, openrouter, deepseek)")
                         )
                         HStack(spacing: 6) {
                             ForEach(["ollama", "openrouter", "deepseek", "custom"], id: \.self) { preset in
@@ -1842,7 +1843,7 @@ struct UserCenterView: View {
                         label: "Base URL",
                         text: $draftBaseUrl,
                         mono: true,
-                        help: "填写 OpenAI/Anthropic 兼容端点地址（如 http://127.0.0.1:11434/v1）"
+                        help: L10n.t("填写 OpenAI/Anthropic 兼容端点地址（如 http://127.0.0.1:11434/v1）", "OpenAI/Anthropic compatible base URL (e.g. http://127.0.0.1:11434/v1)")
                     )
 
                     let matchedProvider = editable.customProviders.first { $0.id == currentPid }
@@ -1853,11 +1854,11 @@ struct UserCenterView: View {
                                 .font(OpenCodeTheme.Typography.ui)
                                 .foregroundStyle(Color.white.opacity(0.45))
                             Spacer(minLength: 8)
-                            Text(providerHasKey ? "已配置" : "未配置")
+                            Text(providerHasKey ? L10n.t("已配置", "Configured") : L10n.t("未配置", "Not Set"))
                                 .font(OpenCodeTheme.Typography.micro)
                                 .foregroundStyle(Color.white.opacity(0.42))
                         }
-                        SecureField(providerHasKey ? "已保存（留空则保持不变）" : "输入 API Key", text: $draftApiKey)
+                        SecureField(providerHasKey ? L10n.t("已保存（留空则保持不变）", "Saved (leave blank to keep)") : L10n.t("输入 API Key", "Enter API Key"), text: $draftApiKey)
                             .textFieldStyle(.plain)
                             .font(OpenCodeTheme.Typography.mono)
                             .foregroundStyle(OpenCodeTheme.textStrong)
@@ -1871,10 +1872,10 @@ struct UserCenterView: View {
                     }
 
                     editField(
-                        label: "模型列表",
+                        label: L10n.t("模型列表", "Models"),
                         text: $draftCustomModels,
                         mono: true,
-                        help: "该 Provider 下的自定义模型 ID（逗号分隔，如 qwen3-coder, deepseek-r1）"
+                        help: L10n.t("该 Provider 下的自定义模型 ID（逗号分隔，如 qwen3-coder, deepseek-r1）", "Comma-separated custom model IDs (e.g. qwen3-coder, deepseek-r1)")
                     )
                 }
                 .padding(.vertical, 6)
@@ -1883,7 +1884,7 @@ struct UserCenterView: View {
             sectionCard(title: title) {
                 VStack(alignment: .leading, spacing: 0) {
                     if editable.customProviders.isEmpty {
-                        Text("尚未配置自定义 Provider，点击下方按钮新增")
+                        Text(L10n.t("尚未配置自定义 Provider，点击下方按钮新增", "No custom providers yet. Click below to add one"))
                             .font(OpenCodeTheme.Typography.micro)
                             .foregroundStyle(Color.white.opacity(0.42))
                             .padding(.vertical, 10)
@@ -1921,7 +1922,7 @@ struct UserCenterView: View {
                                             }
                                         }
 
-                                        Text(provider.baseUrl ?? "未设置 Base URL")
+                                        Text(provider.baseUrl ?? L10n.t("未设置 Base URL", "Base URL not set"))
                                             .font(OpenCodeTheme.Typography.microMono)
                                             .foregroundStyle(Color.white.opacity(0.40))
                                             .lineLimit(1)
@@ -1932,11 +1933,11 @@ struct UserCenterView: View {
 
                                     HStack(spacing: 6) {
                                         if !provider.models.isEmpty {
-                                            Text("\(provider.models.count) 模型")
+                                            Text(L10n.t("\(provider.models.count) 模型", "\(provider.models.count) models"))
                                                 .font(OpenCodeTheme.Typography.micro)
                                                 .foregroundStyle(Color.white.opacity(0.45))
                                         }
-                                        Text(provider.hasApiKey ? "已配置" : "未配 Key")
+                                        Text(provider.hasApiKey ? L10n.t("已配置", "Configured") : L10n.t("未配 Key", "No Key"))
                                             .font(OpenCodeTheme.Typography.micro)
                                             .foregroundStyle(provider.hasApiKey ? Color.white.opacity(0.45) : Color(red: 0.96, green: 0.68, blue: 0.42))
                                         Image(systemName: "chevron.right")
@@ -1971,7 +1972,7 @@ struct UserCenterView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "plus.circle.fill")
                                 .font(.system(size: 12))
-                            Text("新增 Provider")
+                            Text(L10n.t("新增 Provider", "Add Provider"))
                                 .font(OpenCodeTheme.Typography.uiMedium)
                         }
                         .foregroundStyle(Color.white.opacity(0.88))
@@ -2014,7 +2015,7 @@ struct UserCenterView: View {
         icon: String,
         allowCustomInput: Bool = false
     ) -> some View {
-        let displayValue = selection.wrappedValue.isEmpty ? "默认" : selection.wrappedValue
+        let displayValue = selection.wrappedValue.isEmpty ? L10n.t("默认", "Default") : selection.wrappedValue
         let pickerId = "choice:\(label)"
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
@@ -2023,7 +2024,7 @@ struct UserCenterView: View {
                 Spacer(minLength: 8)
 
                 if choices.isEmpty {
-                    TextField("留空默认", text: selection)
+                    TextField(L10n.t("留空默认", "Leave blank for default"), text: selection)
                         .textFieldStyle(.plain)
                         .font(OpenCodeTheme.Typography.mono)
                         .foregroundStyle(OpenCodeTheme.textStrong)
@@ -2059,7 +2060,7 @@ struct UserCenterView: View {
             .frame(height: Self.configRowHeight)
 
             if allowCustomInput && !choices.isEmpty {
-                TextField("或输入自定义模型 ID（如 provider/model）", text: selection)
+                TextField(L10n.t("或输入自定义模型 ID（如 provider/model）", "Or enter custom model ID (e.g. provider/model)"), text: selection)
                     .textFieldStyle(.plain)
                     .font(OpenCodeTheme.Typography.mono)
                     .foregroundStyle(OpenCodeTheme.textStrong)
@@ -2108,7 +2109,7 @@ struct UserCenterView: View {
         } else if setting.kind == "select" {
             let currentVal = binding.wrappedValue
             let currentLabel = setting.choices.first(where: { $0.value == currentVal })?.label
-                ?? (currentVal.isEmpty ? "默认" : currentVal)
+                ?? (currentVal.isEmpty ? L10n.t("默认", "Default") : currentVal)
             let pickerId = "setting:\(setting.key)"
             HStack(spacing: 10) {
                 settingLabel(setting.label, help: setting.description)
@@ -2205,6 +2206,46 @@ struct UserCenterView: View {
         }
     }
 
+    private var generalLanguageSection: some View {
+        let currentLang = AppLanguage.from(state.config.appLanguage)
+        let pickerId = "app:language"
+        return sectionCard(title: L10n.t("通用", "General")) {
+            HStack(spacing: 10) {
+                settingLabel(
+                    L10n.t("界面语言", "Language"),
+                    help: L10n.t("切换 Mochi 界面显示语言（支持跟随系统、简体中文与英文）", "Switch Mochi UI display language (Follow System, Simplified Chinese, or English)")
+                )
+                Spacer(minLength: 8)
+                AnchoredSelectCapsule(
+                    pickerId: pickerId,
+                    label: currentLang.displayName,
+                    isOpen: activePicker?.id == pickerId
+                ) { anchorRect in
+                    if activePicker?.id == pickerId {
+                        withAnimation(.easeOut(duration: 0.14)) { activePicker = nil }
+                        return
+                    }
+                    let options = AppLanguage.allCases.map { lang in
+                        AgentModeOption(id: lang.rawValue, label: lang.displayName)
+                    }
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        activePicker = UserCenterPickerState(
+                            id: pickerId,
+                            anchorRect: anchorRect,
+                            options: options,
+                            selectedId: currentLang.rawValue,
+                            iconForId: { _ in "globe" },
+                            onSelect: { option in
+                                state.setAppLanguage(AppLanguage.from(option.id))
+                            }
+                        )
+                    }
+                }
+            }
+            .frame(height: Self.configRowHeight)
+        }
+    }
+
     private func divider() -> some View {
         Rectangle()
             .fill(Color.white.opacity(0.06))
@@ -2213,17 +2254,18 @@ struct UserCenterView: View {
 
     private func readonlyConfigRows(for binding: AgentAccountBindingInfo) -> [AgentAccountDetailRow] {
         let skip: Set<String> = [
-            "套餐", "账号", "Account", "有效期至", "套餐类型",
-            "Base URL", "连通性", "可用模型", "Provider",
-            "ChatGPT 套餐（登录态）", "Claude 订阅（登录态）", "所属组织",
-            "默认模型", "思考强度", "推理强度", "接入方式", "API Key",
-            "认证偏好", "自动压缩阈值", "轻量模型", "辅助模型", "编辑格式",
-            "OAuth Provider", "API Provider", "认证类型", "审批策略", "沙箱模式",
+            "套餐", "Plan", "账号", "Account", "有效期至", "Expires", "套餐类型", "Plan Type",
+            "Base URL", "连通性", "Connectivity", "可用模型", "Available Models", "Provider",
+            "ChatGPT 套餐（登录态）", "ChatGPT Plan (Session)", "Claude 订阅（登录态）", "Claude Subscription (Session)", "所属组织", "Organization",
+            "默认模型", "Default Model", "思考强度", "Thinking Effort", "推理强度", "Reasoning Effort", "接入方式", "Connection Method", "API Key",
+            "认证偏好", "Auth Preference", "自动压缩阈值", "Auto Compact Limit", "轻量模型", "Lightweight Model", "辅助模型", "Aux Model", "编辑格式", "Edit Format",
+            "OAuth Provider", "API Provider", "认证类型", "Auth Type", "审批策略", "Approval Policy", "沙箱模式", "Sandbox Mode",
         ]
         return binding.details.filter {
             !skip.contains($0.label)
                 && !$0.label.contains("ChatGPT")
                 && !$0.label.contains("Claude 订阅")
+                && !$0.label.contains("Claude Subscription")
         }
     }
 
@@ -2255,20 +2297,20 @@ struct UserCenterView: View {
     private func infoRows(for binding: AgentAccountBindingInfo) -> [AgentAccountDetailRow] {
         var rows: [AgentAccountDetailRow] = []
         if let email = binding.emailMasked, !email.isEmpty {
-            rows.append(.init(label: "账号", value: email))
+            rows.append(.init(label: L10n.t("账号", "Account"), value: email))
         }
         if let accountId = binding.accountIdMasked, !accountId.isEmpty {
             rows.append(.init(label: "Account", value: accountId))
         }
         if let until = binding.subscriptionActiveUntil, !until.isEmpty {
-            rows.append(.init(label: "有效期至", value: String(until.prefix(10))))
+            rows.append(.init(label: L10n.t("有效期至", "Expires"), value: String(until.prefix(10))))
         }
         if let planType = binding.planType, !planType.isEmpty {
-            rows.append(.init(label: "套餐类型", value: planType))
+            rows.append(.init(label: L10n.t("套餐类型", "Plan Type"), value: planType))
         }
         for detail in binding.details where detail.label.contains("ChatGPT")
-            || detail.label.contains("Claude 订阅")
-            || detail.label == "所属组织"
+            || detail.label.contains("Claude 订阅") || detail.label.contains("Claude Subscription")
+            || detail.label == "所属组织" || detail.label == "Organization"
             || detail.label == "OAuth Provider"
             || detail.label == "API Provider" {
             rows.append(detail)
@@ -2299,7 +2341,7 @@ struct UserCenterView: View {
                     .font(OpenCodeTheme.Typography.micro)
                     .foregroundStyle(Color.white.opacity(0.55))
                 if let resetText = formattedResetTime(limit.resetsAt) {
-                    Text("· \(resetText)重置")
+                    Text(L10n.t("· \(resetText)重置", "· Resets \(resetText)"))
                         .font(.system(size: 10))
                         .foregroundStyle(Color.white.opacity(0.32))
                 }
@@ -2339,7 +2381,7 @@ struct UserCenterView: View {
     // MARK: - Helpers
 
     private func connectionMethodLabel(for binding: AgentAccountBindingInfo) -> String {
-        if let method = binding.details.first(where: { $0.label == "接入方式" })?.value,
+        if let method = binding.details.first(where: { $0.label == "接入方式" || $0.label == "Connection Method" })?.value,
            !method.isEmpty {
             return method
         }
@@ -2353,7 +2395,7 @@ struct UserCenterView: View {
                 .replacingOccurrences(of: "http://", with: "")
             return host.isEmpty ? local.statusLabel : "\(host) (\(local.statusLabel))"
         }
-        if let model = binding.details.first(where: { $0.label == "默认模型" })?.value,
+        if let model = binding.details.first(where: { $0.label == "默认模型" || $0.label == "Default Model" })?.value,
            !model.isEmpty, model != methodText {
             return model
         }
@@ -2361,7 +2403,7 @@ struct UserCenterView: View {
            !provider.isEmpty, provider != methodText {
             return provider
         }
-        if let plan = binding.planName, !plan.isEmpty, plan != "本地 API", plan != methodText {
+        if let plan = binding.planName, !plan.isEmpty, plan != "本地 API", plan != "Local API", plan != methodText {
             return plan
         }
         return ""
@@ -2369,22 +2411,22 @@ struct UserCenterView: View {
 
     private func bannerPlanOrStatus(for binding: AgentAccountBindingInfo) -> String {
         if let local = binding.localApi { return local.statusLabel }
-        if let plan = binding.planName, !plan.isEmpty, plan != "本地 API" { return plan }
+        if let plan = binding.planName, !plan.isEmpty, plan != "本地 API", plan != "Local API" { return plan }
         return ""
     }
 
     private func heroPlan(for binding: AgentAccountBindingInfo) -> String {
-        if binding.kind == "local_api" { return "本地 API" }
-        if let plan = binding.planName, !plan.isEmpty, plan != "本地 API" { return plan }
+        if binding.kind == "local_api" { return L10n.t("本地 API", "Local API") }
+        if let plan = binding.planName, !plan.isEmpty, plan != "本地 API", plan != "Local API" { return plan }
         return binding.kindLabel
     }
 
     private func statusLabel(for binding: AgentAccountBindingInfo) -> String {
         if let local = binding.localApi { return local.statusLabel }
         switch binding.kind {
-        case "subscription": return "已登录"
-        case "api_key": return "已配置"
-        case "unauthenticated": return "未绑定"
+        case "subscription": return L10n.t("已登录", "Signed In")
+        case "api_key": return L10n.t("已配置", "Configured")
+        case "unauthenticated": return L10n.t("未绑定", "Not Connected")
         default: return binding.kindLabel
         }
     }
@@ -2403,24 +2445,24 @@ struct UserCenterView: View {
 
     private func localApiStatusColor(_ local: AgentLocalApiInfo) -> Color {
         switch local.statusLabel {
-        case "在线": return Color(red: 0.45, green: 0.82, blue: 0.55)
-        case "需鉴权": return Color(red: 0.95, green: 0.72, blue: 0.35)
-        case "服务异常": return Color(red: 0.95, green: 0.45, blue: 0.42)
+        case "在线", "Online": return Color(red: 0.45, green: 0.82, blue: 0.55)
+        case "需鉴权", "Auth Required": return Color(red: 0.95, green: 0.72, blue: 0.35)
+        case "服务异常", "Service Error": return Color(red: 0.95, green: 0.45, blue: 0.42)
         default: return Color.white.opacity(0.35)
         }
     }
 
     private func limitValueText(_ limit: AgentUsageLimitInfo) -> String {
         if limit.unit == "%", let used = limit.used {
-            return "已用 \(formatNumber(used))%"
+            return L10n.t("已用 \(formatNumber(used))%", "\(formatNumber(used))% used")
         }
         let unit = limit.unit.map { " \($0)" } ?? ""
         if let used = limit.used, let max = limit.limit {
             return "\(formatNumber(used)) / \(formatNumber(max))\(unit)"
         }
-        if let max = limit.limit { return "上限 \(formatNumber(max))\(unit)" }
+        if let max = limit.limit { return L10n.t("上限 \(formatNumber(max))\(unit)", "Limit \(formatNumber(max))\(unit)") }
         if let used = limit.used { return "\(formatNumber(used))\(unit)" }
-        if let remaining = limit.remaining { return "剩余 \(formatNumber(remaining))\(unit)" }
+        if let remaining = limit.remaining { return L10n.t("剩余 \(formatNumber(remaining))\(unit)", "\(formatNumber(remaining))\(unit) left") }
         return "—"
     }
 
@@ -2606,7 +2648,7 @@ struct UserCenterHeaderButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(state.showUserCenter ? "关闭用户中心" : "用户中心")
+        .help(state.showUserCenter ? L10n.t("关闭用户中心", "Close User Center") : L10n.t("用户中心", "User Center"))
     }
 
     private var statusDotColor: Color {
@@ -2615,9 +2657,9 @@ struct UserCenterHeaderButton: View {
         }
         if let local = active.localApi {
             switch local.statusLabel {
-            case "在线": return Color(red: 0.45, green: 0.82, blue: 0.55)
-            case "需鉴权": return Color(red: 0.95, green: 0.72, blue: 0.35)
-            case "服务异常", "离线": return Color(red: 0.95, green: 0.45, blue: 0.42)
+            case "在线", "Online": return Color(red: 0.45, green: 0.82, blue: 0.55)
+            case "需鉴权", "Auth Required": return Color(red: 0.95, green: 0.72, blue: 0.35)
+            case "服务异常", "离线", "Service Error", "Offline": return Color(red: 0.95, green: 0.45, blue: 0.42)
             default: break
             }
         }

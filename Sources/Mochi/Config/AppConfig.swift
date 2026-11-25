@@ -22,8 +22,11 @@ public struct AppConfig: Codable {
     public var globalHotkey: String
     public var autoExpandOnHover: Bool
     public var autoCollapseOnFullScreen: Bool
+    public var hasCompletedOnboarding: Bool
     /// Per-agent last selected model id (normalized providerId -> modelId).
     public var lastSelectedModelsByAgent: [String: String]
+    /// UI language preference ("system" | "zh-Hans" | "en").
+    public var appLanguage: String
 
     // Legacy fields kept for decode compatibility; ignored by the ACP gateway.
     public var llmBaseURL: String
@@ -39,7 +42,9 @@ public struct AppConfig: Codable {
         globalHotkey: String = "⌥Space",
         autoExpandOnHover: Bool = true,
         autoCollapseOnFullScreen: Bool = true,
+        hasCompletedOnboarding: Bool = false,
         lastSelectedModelsByAgent: [String: String] = [:],
+        appLanguage: String = "system",
         llmBaseURL: String = "",
         llmApiKey: String = "",
         llmModel: String = "",
@@ -52,7 +57,9 @@ public struct AppConfig: Codable {
         self.globalHotkey = globalHotkey
         self.autoExpandOnHover = autoExpandOnHover
         self.autoCollapseOnFullScreen = autoCollapseOnFullScreen
+        self.hasCompletedOnboarding = hasCompletedOnboarding
         self.lastSelectedModelsByAgent = lastSelectedModelsByAgent
+        self.appLanguage = appLanguage
         self.llmBaseURL = llmBaseURL
         self.llmApiKey = llmApiKey
         self.llmModel = llmModel
@@ -62,8 +69,8 @@ public struct AppConfig: Codable {
     enum CodingKeys: String, CodingKey {
         case activeProviderId, workspacePath
         case llmBaseURL, llmApiKey, llmModel, customModels, characterShape, characterColor
-        case globalHotkey, autoExpandOnHover, autoCollapseOnFullScreen
-        case lastSelectedModelsByAgent
+        case globalHotkey, autoExpandOnHover, autoCollapseOnFullScreen, hasCompletedOnboarding
+        case lastSelectedModelsByAgent, appLanguage
     }
 
     public init(from decoder: Decoder) throws {
@@ -80,7 +87,9 @@ public struct AppConfig: Codable {
         globalHotkey = try container.decodeIfPresent(String.self, forKey: .globalHotkey) ?? "⌥Space"
         autoExpandOnHover = try container.decodeIfPresent(Bool.self, forKey: .autoExpandOnHover) ?? true
         autoCollapseOnFullScreen = try container.decodeIfPresent(Bool.self, forKey: .autoCollapseOnFullScreen) ?? true
+        hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? false
         lastSelectedModelsByAgent = try container.decodeIfPresent([String: String].self, forKey: .lastSelectedModelsByAgent) ?? [:]
+        appLanguage = try container.decodeIfPresent(String.self, forKey: .appLanguage) ?? "system"
     }
 
     public static let `default` = AppConfig()

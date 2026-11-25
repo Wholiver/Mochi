@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -138,7 +139,7 @@ async function probeLocalApi(
   let lastStatus: number | undefined;
   let modelCount: number | undefined;
   let reachable = false;
-  let statusLabel = '离线';
+  let statusLabel = t('离线', 'Offline');
 
   for (const url of candidates) {
     try {
@@ -152,18 +153,18 @@ async function probeLocalApi(
       lastStatus = res.status;
       reachable = res.status > 0 && res.status < 500;
       if (res.status === 401 || res.status === 403) {
-        statusLabel = '需鉴权';
+        statusLabel = t('需鉴权', 'Auth Required');
         reachable = true;
         break;
       }
       if (res.status >= 500) {
-        statusLabel = '服务异常';
+        statusLabel = t('服务异常', 'Service Error');
         reachable = true;
         // keep trying other paths for models
         continue;
       }
       if (res.ok) {
-        statusLabel = '在线';
+        statusLabel = t('在线', 'Online');
         try {
           const json = (await res.json()) as any;
           const data = Array.isArray(json?.data)
@@ -184,7 +185,7 @@ async function probeLocalApi(
     }
   }
 
-  if (!reachable) statusLabel = '离线';
+  if (!reachable) statusLabel = t('离线', 'Offline');
 
   return {
     baseUrl: normalized,
@@ -305,10 +306,10 @@ async function probeCodexLiveAccount(
 
 function formatRateWindowLabel(mins: number | undefined, fallback: string): string {
   if (!mins || !Number.isFinite(mins)) return fallback;
-  if (mins >= 40320 && mins <= 44640) return '30 天额度用量';
-  if (mins >= 1440) return `${Math.round(mins / 1440)} 天额度用量`;
-  if (mins >= 60) return `${Math.round(mins / 60)} 小时额度用量`;
-  return `${mins} 分钟额度用量`;
+  if (mins >= 40320 && mins <= 44640) return t('30 天额度用量', '30d Quota Usage');
+  if (mins >= 1440) return t(`${Math.round(mins / 1440)} 天额度用量`, `${Math.round(mins / 1440)}d Quota Usage`);
+  if (mins >= 60) return t(`${Math.round(mins / 60)} 小时额度用量`, `${Math.round(mins / 60)}h Quota Usage`);
+  return t(`${mins} 分钟额度用量`, `${mins}m Quota Usage`);
 }
 
 function isFutureIsoDate(iso: string | undefined): boolean {
@@ -444,19 +445,19 @@ async function collectClaudeBinding(agent: DiscoveredAgent): Promise<AgentAccoun
   const limits: AgentUsageLimit[] = [];
 
   if (typeof settings.model === 'string' && settings.model) {
-    details.push({ label: '默认模型', value: settings.model });
+    details.push({ label: t('默认模型', 'Default Model'), value: settings.model });
   }
   if (typeof settings.effortLevel === 'string' && settings.effortLevel) {
-    details.push({ label: '思考强度', value: settings.effortLevel });
+    details.push({ label: t('思考强度', 'Thinking Effort'), value: settings.effortLevel });
   }
   if (orgName) {
-    details.push({ label: '所属组织', value: orgName });
+    details.push({ label: t('所属组织', 'Organization'), value: orgName });
   }
   if (rateLimitTier) {
-    details.push({ label: '限额等级', value: rateLimitTier });
+    details.push({ label: t('限额等级', 'Rate Limit Tier'), value: rateLimitTier });
   }
   if (agent.version && agent.version !== 'unknown') {
-    details.push({ label: 'CLI 版本', value: agent.version });
+    details.push({ label: t('CLI 版本', 'CLI Version'), value: agent.version });
   }
 
   let kind: AgentBindingKind = 'unknown';
@@ -476,48 +477,48 @@ async function collectClaudeBinding(agent: DiscoveredAgent): Promise<AgentAccoun
     local.providerLabel = 'Anthropic-compatible';
     localApi = local;
     kind = isLocalhostUrl(baseUrl) ? 'local_api' : hasApiKey ? 'api_key' : 'local_api';
-    planName = kind === 'local_api' ? '本地 API' : '自定义 API 端点';
-    details.unshift({ label: '接入方式', value: kind === 'local_api' ? '本地 / 代理 API' : '自定义 Base URL' });
+    planName = kind === 'local_api' ? t('本地 API', 'Local API') : t('自定义 API 端点', 'Custom API Endpoint');
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: kind === 'local_api' ? t('本地 / 代理 API', 'Local / Proxy API') : t('自定义 Base URL', 'Custom Base URL') });
     details.push({ label: 'Base URL', value: local.baseUrl });
-    details.push({ label: '连通性', value: local.statusLabel });
+    details.push({ label: t('连通性', 'Connectivity'), value: local.statusLabel });
     if (typeof local.modelCount === 'number') {
-      details.push({ label: '可用模型', value: `${local.modelCount}` });
+      details.push({ label: t('可用模型', 'Available Models'), value: `${local.modelCount}` });
       limits.push({
-        label: '模型目录',
+        label: t('模型目录', 'Model Catalog'),
         used: local.modelCount,
         unit: 'models',
       });
     }
     if (hasApiKey) {
-      details.push({ label: 'API Key', value: '已配置（已隐藏）' });
+      details.push({ label: 'API Key', value: t('已配置（已隐藏）', 'Configured (Hidden)') });
     }
     if (oauthPlanLabel) {
-      details.push({ label: 'Claude 订阅（登录态）', value: oauthPlanLabel });
+      details.push({ label: t('Claude 订阅（登录态）', 'Claude Subscription (Session)'), value: oauthPlanLabel });
     }
   } else if (hasApiKey) {
     isBound = true;
     kind = 'api_key';
     planName = authTokenValue && !apiKeyValue ? 'Anthropic Auth Token' : 'Anthropic API Key';
-    details.unshift({ label: '接入方式', value: '官方 API Key' });
-    details.push({ label: 'API Key', value: '已配置（已隐藏）' });
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('官方 API Key', 'Official API Key') });
+    details.push({ label: 'API Key', value: t('已配置（已隐藏）', 'Configured (Hidden)') });
     if (oauthPlanLabel) {
-      details.push({ label: 'Claude 订阅（登录态）', value: oauthPlanLabel });
+      details.push({ label: t('Claude 订阅（登录态）', 'Claude Subscription (Session)'), value: oauthPlanLabel });
     }
   } else if (hasAuthProbe) {
     isBound = true;
     kind = 'subscription';
-    planName = oauthPlanLabel || 'Claude 订阅 / 登录态';
-    details.unshift({ label: '接入方式', value: 'Claude 账号登录' });
+    planName = oauthPlanLabel || t('Claude 订阅 / 登录态', 'Claude Subscription (Session)');
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('Claude 账号登录', 'Claude Account') });
     if (!oauthPlanLabel) {
       details.push({
-        label: '说明',
-        value: '已检测到本地 Claude 凭证；实时套餐限额需在 Claude Code 内查看',
+        label: t('说明', 'Note'),
+        value: t('已检测到本地 Claude 凭证；实时套餐限额需在 Claude Code 内查看', 'Local Claude credentials detected; live quota is available inside Claude Code'),
       });
     }
   } else if (agent.isAvailable) {
     kind = 'unauthenticated';
-    planName = '未绑定';
-    details.unshift({ label: '接入方式', value: '未配置' });
+    planName = t('未绑定', 'Not Connected');
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('未配置', 'Not Configured') });
   }
 
   return {
@@ -610,7 +611,7 @@ async function collectCodexBinding(agent: DiscoveredAgent): Promise<AgentAccount
     limits.push({
       label: formatRateWindowLabel(
         win.windowDurationMins,
-        idx === 0 ? '主窗口额度' : '次窗口额度'
+        idx === 0 ? t('主窗口额度', 'Primary Window') : t('次窗口额度', 'Secondary Window')
       ),
       used: win.usedPercent,
       limit: 100,
@@ -622,25 +623,25 @@ async function collectCodexBinding(agent: DiscoveredAgent): Promise<AgentAccount
     });
   }
 
-  if (top.model) details.push({ label: '默认模型', value: top.model });
+  if (top.model) details.push({ label: t('默认模型', 'Default Model'), value: top.model });
   if (top.model_reasoning_effort) {
-    details.push({ label: '推理强度', value: top.model_reasoning_effort });
+    details.push({ label: t('推理强度', 'Reasoning Effort'), value: top.model_reasoning_effort });
   }
   if (top.model_context_window) {
-    details.push({ label: '上下文窗口', value: top.model_context_window });
+    details.push({ label: t('上下文窗口', 'Context Window'), value: top.model_context_window });
     const window = Number(top.model_context_window);
     if (Number.isFinite(window) && window > 0) {
-      limits.push({ label: '上下文窗口', limit: window, unit: 'tokens' });
+      limits.push({ label: t('上下文窗口', 'Context Window'), limit: window, unit: 'tokens' });
     }
   }
   if (top.model_auto_compact_token_limit) {
-    details.push({ label: '自动压缩阈值', value: top.model_auto_compact_token_limit });
+    details.push({ label: t('自动压缩阈值', 'Auto Compact Limit'), value: top.model_auto_compact_token_limit });
   }
   if (top.preferred_auth_method) {
-    details.push({ label: '认证偏好', value: top.preferred_auth_method });
+    details.push({ label: t('认证偏好', 'Auth Preference'), value: top.preferred_auth_method });
   }
   if (agent.version && agent.version !== 'unknown') {
-    details.push({ label: 'CLI 版本', value: agent.version });
+    details.push({ label: t('CLI 版本', 'CLI Version'), value: agent.version });
   }
 
   let kind: AgentBindingKind = 'unknown';
@@ -657,39 +658,39 @@ async function collectCodexBinding(agent: DiscoveredAgent): Promise<AgentAccount
     local.providerLabel = providerId || 'custom';
     localApi = local;
     kind = isLocalhostUrl(customBaseUrl) ? 'local_api' : 'api_key';
-    planName = kind === 'local_api' ? '本地 API' : '自定义 Provider';
+    planName = kind === 'local_api' ? t('本地 API', 'Local API') : t('自定义 Provider', 'Custom Provider');
     details.unshift({
-      label: '接入方式',
-      value: kind === 'local_api' ? '本地 / 代理 API' : '自定义 Provider',
+      label: t('接入方式', 'Connection Method'),
+      value: kind === 'local_api' ? t('本地 / 代理 API', 'Local / Proxy API') : t('自定义 Provider', 'Custom Provider'),
     });
     details.push({ label: 'Provider', value: providerId || 'custom' });
     details.push({ label: 'Base URL', value: local.baseUrl });
-    details.push({ label: '连通性', value: local.statusLabel });
+    details.push({ label: t('连通性', 'Connectivity'), value: local.statusLabel });
     if (typeof local.modelCount === 'number') {
-      details.push({ label: '可用模型', value: `${local.modelCount}` });
+      details.push({ label: t('可用模型', 'Available Models'), value: `${local.modelCount}` });
     }
     // Still surface ChatGPT plan if tokens exist (Codex may keep both)
     if (planType) {
-      details.push({ label: 'ChatGPT 套餐（登录态）', value: planDisplayName(planType) || planType });
+      details.push({ label: t('ChatGPT 套餐（登录态）', 'ChatGPT Plan (Session)'), value: planDisplayName(planType) || planType });
     }
   } else if (authMode === 'chatgpt' || planType || accountId) {
     isBound = true;
     kind = 'subscription';
-    planName = planDisplayName(planType) || 'ChatGPT 订阅';
-    details.unshift({ label: '接入方式', value: 'ChatGPT 登录' });
-    if (planType) details.push({ label: '套餐类型', value: planType });
-    if (activeUntil) details.push({ label: '套餐周期至', value: activeUntil.slice(0, 10) });
-    if (authMode) details.push({ label: '认证模式', value: authMode });
+    planName = planDisplayName(planType) || t('ChatGPT 订阅', 'ChatGPT Subscription');
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('ChatGPT 登录', 'ChatGPT Login') });
+    if (planType) details.push({ label: t('套餐类型', 'Plan Type'), value: planType });
+    if (activeUntil) details.push({ label: t('套餐周期至', 'Plan Cycle Until'), value: activeUntil.slice(0, 10) });
+    if (authMode) details.push({ label: t('认证模式', 'Auth Mode'), value: authMode });
   } else if (hasOpenAiKey) {
     isBound = true;
     kind = 'api_key';
     planName = 'OpenAI API Key';
-    details.unshift({ label: '接入方式', value: '官方 API Key' });
-    details.push({ label: 'API Key', value: '已配置（已隐藏）' });
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('官方 API Key', 'Official API Key') });
+    details.push({ label: 'API Key', value: t('已配置（已隐藏）', 'Configured (Hidden)') });
   } else if (agent.isAvailable) {
     kind = 'unauthenticated';
-    planName = '未绑定';
-    details.unshift({ label: '接入方式', value: '未配置' });
+    planName = t('未绑定', 'Not Connected');
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('未配置', 'Not Configured') });
   }
 
   return {
@@ -772,10 +773,10 @@ async function collectOpenCodeBinding(
   const details: AgentAccountDetailRow[] = [];
   const limits: AgentUsageLimit[] = [];
   if (typeof config.model === 'string' && config.model) {
-    details.push({ label: '默认模型', value: config.model });
+    details.push({ label: t('默认模型', 'Default Model'), value: config.model });
   }
   if (typeof config.small_model === 'string' && config.small_model) {
-    details.push({ label: '轻量模型', value: config.small_model });
+    details.push({ label: t('轻量模型', 'Lightweight Model'), value: config.small_model });
   }
   if (oauthProviders.length > 0) {
     details.push({ label: 'OAuth Provider', value: oauthProviders.join(', ') });
@@ -785,7 +786,7 @@ async function collectOpenCodeBinding(
   }
   if (openaiPlanType) {
     details.push({
-      label: 'ChatGPT 套餐（登录态）',
+      label: t('ChatGPT 套餐（登录态）', 'ChatGPT Plan (Session)'),
       value: planDisplayName(openaiPlanType) || openaiPlanType,
     });
   }
@@ -795,7 +796,7 @@ async function collectOpenCodeBinding(
     }
   }
   if (agent.version && agent.version !== 'unknown') {
-    details.push({ label: 'CLI 版本', value: agent.version });
+    details.push({ label: t('CLI 版本', 'CLI Version'), value: agent.version });
   }
 
   let kind: AgentBindingKind = 'unknown';
@@ -824,29 +825,29 @@ async function collectOpenCodeBinding(
     kind = isLocalhostUrl(primary.entry.baseUrl!) ? 'local_api' : 'api_key';
     planName =
       kind === 'local_api'
-        ? '本地 API'
+        ? t('本地 API', 'Local API')
         : probedList.length > 1
-          ? `自定义 (${probedList.length} 个端点)`
-          : `自定义 (${primary.entry.providerId})`;
+          ? t(`自定义 (${probedList.length} 个端点)`, `Custom (${probedList.length} endpoints)`)
+          : t(`自定义 (${primary.entry.providerId})`, `Custom (${primary.entry.providerId})`);
     details.unshift({
-      label: '接入方式',
-      value: kind === 'local_api' ? '本地 / 代理 API' : '自定义 Provider',
+      label: t('接入方式', 'Connection Method'),
+      value: kind === 'local_api' ? t('本地 / 代理 API', 'Local / Proxy API') : t('自定义 Provider', 'Custom Provider'),
     });
     details.push({ label: 'Provider', value: primary.entry.providerId });
     details.push({ label: 'Base URL', value: primary.local.baseUrl });
-    details.push({ label: '连通性', value: primary.local.statusLabel });
+    details.push({ label: t('连通性', 'Connectivity'), value: primary.local.statusLabel });
     for (const item of probedList) {
       if (probedList.length > 1) {
         details.push({
-          label: `端点 (${item.entry.providerId})`,
+          label: t(`端点 (${item.entry.providerId})`, `Endpoint (${item.entry.providerId})`),
           value: item.local.statusLabel,
         });
       }
     }
     if (typeof primary.local.modelCount === 'number') {
-      details.push({ label: '可用模型', value: `${primary.local.modelCount}` });
+      details.push({ label: t('可用模型', 'Available Models'), value: `${primary.local.modelCount}` });
       limits.push({
-        label: '模型目录',
+        label: t('模型目录', 'Model Catalog'),
         used: primary.local.modelCount,
         unit: 'models',
       });
@@ -857,16 +858,16 @@ async function collectOpenCodeBinding(
     planName = openaiPlanType
       ? planDisplayName(openaiPlanType) || `OAuth (${oauthProviders.join(', ')})`
       : `OAuth (${oauthProviders.join(', ')})`;
-    details.unshift({ label: '接入方式', value: 'OpenCode OAuth 登录' });
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('OpenCode OAuth 登录', 'OpenCode OAuth') });
   } else if (apiProviders.length > 0 || custom.hasApiKey || hasEnvKey) {
     isBound = true;
     kind = 'api_key';
     planName = apiProviders.length > 0 ? `API Key (${apiProviders.join(', ')})` : 'API Key';
-    details.unshift({ label: '接入方式', value: 'API Key 凭据' });
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('API Key 凭据', 'API Key') });
   } else if (agent.isAvailable) {
     kind = 'unauthenticated';
-    planName = '未绑定';
-    details.unshift({ label: '接入方式', value: '未配置' });
+    planName = t('未绑定', 'Not Connected');
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('未配置', 'Not Configured') });
   }
 
   return {
@@ -948,10 +949,10 @@ async function collectAntigravityBinding(
       : '') ||
     (typeof settings.selectedModel === 'string' && settings.selectedModel) ||
     '';
-  if (model) details.push({ label: '默认模型', value: model });
-  if (selectedAuthType) details.push({ label: '认证类型', value: selectedAuthType });
+  if (model) details.push({ label: t('默认模型', 'Default Model'), value: model });
+  if (selectedAuthType) details.push({ label: t('认证类型', 'Auth Type'), value: selectedAuthType });
   if (agent.version && agent.version !== 'unknown') {
-    details.push({ label: 'CLI 版本', value: agent.version });
+    details.push({ label: t('CLI 版本', 'CLI Version'), value: agent.version });
   }
 
   let kind: AgentBindingKind = 'unknown';
@@ -968,17 +969,17 @@ async function collectAntigravityBinding(
     local.providerLabel = 'Gemini-compatible';
     localApi = local;
     kind = isLocalhostUrl(baseUrl) ? 'local_api' : 'api_key';
-    planName = kind === 'local_api' ? '本地 API' : '自定义 API 端点';
+    planName = kind === 'local_api' ? t('本地 API', 'Local API') : t('自定义 API 端点', 'Custom API Endpoint');
     details.unshift({
-      label: '接入方式',
-      value: kind === 'local_api' ? '本地 / 代理 API' : '自定义 Base URL',
+      label: t('接入方式', 'Connection Method'),
+      value: kind === 'local_api' ? t('本地 / 代理 API', 'Local / Proxy API') : t('自定义 Base URL', 'Custom Base URL'),
     });
     details.push({ label: 'Base URL', value: local.baseUrl });
-    details.push({ label: '连通性', value: local.statusLabel });
+    details.push({ label: t('连通性', 'Connectivity'), value: local.statusLabel });
     if (typeof local.modelCount === 'number') {
-      details.push({ label: '可用模型', value: `${local.modelCount}` });
+      details.push({ label: t('可用模型', 'Available Models'), value: `${local.modelCount}` });
       limits.push({
-        label: '模型目录',
+        label: t('模型目录', 'Model Catalog'),
         used: local.modelCount,
         unit: 'models',
       });
@@ -986,18 +987,18 @@ async function collectAntigravityBinding(
   } else if (hasAgyOauth || hasGeminiOauth || selectedAuthType === 'oauth-personal') {
     isBound = true;
     kind = 'subscription';
-    planName = 'Google 账号登录';
-    details.unshift({ label: '接入方式', value: 'Google OAuth' });
+    planName = t('Google 账号登录', 'Google Account');
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: 'Google OAuth' });
   } else if (apiKeyValue) {
     isBound = true;
     kind = 'api_key';
     planName = 'Gemini API Key';
-    details.unshift({ label: '接入方式', value: '官方 API Key' });
-    details.push({ label: 'API Key', value: '已配置（已隐藏）' });
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('官方 API Key', 'Official API Key') });
+    details.push({ label: 'API Key', value: t('已配置（已隐藏）', 'Configured (Hidden)') });
   } else if (agent.isAvailable) {
     kind = 'unauthenticated';
-    planName = '未绑定';
-    details.unshift({ label: '接入方式', value: '未配置' });
+    planName = t('未绑定', 'Not Connected');
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('未配置', 'Not Configured') });
   }
 
   return {
@@ -1067,16 +1068,16 @@ async function collectCursorBinding(
   const details: AgentAccountDetailRow[] = [];
   const modelId = resolveCursorModelId(config);
   if (modelId) {
-    details.push({ label: '默认模型', value: modelId });
+    details.push({ label: t('默认模型', 'Default Model'), value: modelId });
   }
   if (typeof config.approvalMode === 'string' && config.approvalMode) {
-    details.push({ label: '审批策略', value: config.approvalMode });
+    details.push({ label: t('审批策略', 'Approval Policy'), value: config.approvalMode });
   }
   if (config.sandbox && typeof config.sandbox.mode === 'string' && config.sandbox.mode) {
-    details.push({ label: '沙箱模式', value: config.sandbox.mode });
+    details.push({ label: t('沙箱模式', 'Sandbox Mode'), value: config.sandbox.mode });
   }
   if (agent.version && agent.version !== 'unknown') {
-    details.push({ label: 'CLI 版本', value: agent.version });
+    details.push({ label: t('CLI 版本', 'CLI Version'), value: agent.version });
   }
 
   let kind: AgentBindingKind = 'unknown';
@@ -1086,17 +1087,17 @@ async function collectCursorBinding(
   if (live?.loggedIn || (live?.loggedIn !== false && (hasLocalAuthInfo || hasTokenFile))) {
     isBound = true;
     kind = 'subscription';
-    planName = 'Cursor 账号';
-    details.unshift({ label: '接入方式', value: 'Cursor 账号登录' });
+    planName = t('Cursor 账号', 'Cursor Account');
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('Cursor 账号登录', 'Cursor Login') });
   } else if (hasApiKey) {
     isBound = true;
     kind = 'api_key';
     planName = 'Cursor API Key';
-    details.unshift({ label: '接入方式', value: 'CURSOR_API_KEY' });
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: 'CURSOR_API_KEY' });
   } else if (agent.isAvailable) {
     kind = 'unauthenticated';
-    planName = '未绑定';
-    details.unshift({ label: '接入方式', value: '未配置' });
+    planName = t('未绑定', 'Not Connected');
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('未配置', 'Not Configured') });
   }
 
   return {
@@ -1177,9 +1178,9 @@ async function collectPiBinding(
     (typeof settings.defaultModel === 'string' && settings.defaultModel) ||
     (typeof settings.model === 'string' && settings.model) ||
     '';
-  if (model) details.push({ label: '默认模型', value: model });
+  if (model) details.push({ label: t('默认模型', 'Default Model'), value: model });
   if (typeof settings.defaultThinkingLevel === 'string' && settings.defaultThinkingLevel) {
-    details.push({ label: '思考强度', value: settings.defaultThinkingLevel });
+    details.push({ label: t('思考强度', 'Thinking Effort'), value: settings.defaultThinkingLevel });
   }
   if (oauthProviders.length > 0) {
     details.push({ label: 'OAuth Provider', value: oauthProviders.join(', ') });
@@ -1188,10 +1189,10 @@ async function collectPiBinding(
     details.push({ label: 'API Provider', value: apiProviders.join(', ') });
   }
   if (Array.isArray(settings.packages) && settings.packages.length > 0) {
-    details.push({ label: '已装扩展包', value: `${settings.packages.length}` });
+    details.push({ label: t('已装扩展包', 'Installed Packages'), value: `${settings.packages.length}` });
   }
   if (agent.version && agent.version !== 'unknown') {
-    details.push({ label: 'CLI 版本', value: agent.version });
+    details.push({ label: t('CLI 版本', 'CLI Version'), value: agent.version });
   }
 
   let kind: AgentBindingKind = 'unknown';
@@ -1220,29 +1221,29 @@ async function collectPiBinding(
     kind = isLocalhostUrl(primary.entry.baseUrl!) ? 'local_api' : 'api_key';
     planName =
       kind === 'local_api'
-        ? '本地 API'
+        ? t('本地 API', 'Local API')
         : probedList.length > 1
-          ? `自定义 (${probedList.length} 个端点)`
-          : `自定义 (${primary.entry.providerId})`;
+          ? t(`自定义 (${probedList.length} 个端点)`, `Custom (${probedList.length} endpoints)`)
+          : t(`自定义 (${primary.entry.providerId})`, `Custom (${primary.entry.providerId})`);
     details.unshift({
-      label: '接入方式',
-      value: kind === 'local_api' ? '本地 / 代理 API' : '自定义 Provider',
+      label: t('接入方式', 'Connection Method'),
+      value: kind === 'local_api' ? t('本地 / 代理 API', 'Local / Proxy API') : t('自定义 Provider', 'Custom Provider'),
     });
     details.push({ label: 'Provider', value: primary.entry.providerId });
     details.push({ label: 'Base URL', value: primary.local.baseUrl });
-    details.push({ label: '连通性', value: primary.local.statusLabel });
+    details.push({ label: t('连通性', 'Connectivity'), value: primary.local.statusLabel });
     for (const item of probedList) {
       if (probedList.length > 1) {
         details.push({
-          label: `端点 (${item.entry.providerId})`,
+          label: t(`端点 (${item.entry.providerId})`, `Endpoint (${item.entry.providerId})`),
           value: item.local.statusLabel,
         });
       }
     }
     if (typeof primary.local.modelCount === 'number') {
-      details.push({ label: '可用模型', value: `${primary.local.modelCount}` });
+      details.push({ label: t('可用模型', 'Available Models'), value: `${primary.local.modelCount}` });
       limits.push({
-        label: '模型目录',
+        label: t('模型目录', 'Model Catalog'),
         used: primary.local.modelCount,
         unit: 'models',
       });
@@ -1251,16 +1252,16 @@ async function collectPiBinding(
     isBound = true;
     kind = 'subscription';
     planName = `OAuth (${oauthProviders.join(', ')})`;
-    details.unshift({ label: '接入方式', value: 'Pi OAuth 登录' });
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('Pi OAuth 登录', 'Pi OAuth') });
   } else if (apiProviders.length > 0 || custom.hasApiKey || hasEnvKey) {
     isBound = true;
     kind = 'api_key';
     planName = apiProviders.length > 0 ? `API Key (${apiProviders.join(', ')})` : 'API Key';
-    details.unshift({ label: '接入方式', value: 'API Key 凭据' });
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('API Key 凭据', 'API Key') });
   } else if (agent.isAvailable) {
     kind = 'unauthenticated';
-    planName = '未绑定';
-    details.unshift({ label: '接入方式', value: '未配置' });
+    planName = t('未绑定', 'Not Connected');
+    details.unshift({ label: t('接入方式', 'Connection Method'), value: t('未配置', 'Not Configured') });
   }
 
   return {

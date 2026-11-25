@@ -66,7 +66,7 @@ public struct AgentModeOption: Identifiable, Equatable, Hashable, Sendable {
         self.isDefault = isDefault
     }
 
-    private static let knownTranslations: [String: String] = [
+    private static let zhTranslations: [String: String] = [
         // Collaboration / workflow modes across agents (Claude Code, Codex, OpenCode, Antigravity, Cursor, Aider)
         "default": "默认",
         "plan": "规划",
@@ -109,6 +109,45 @@ public struct AgentModeOption: Identifiable, Equatable, Hashable, Sendable {
         "never": "完全访问权限",
     ]
 
+    private static let enTranslations: [String: String] = [
+        "default": "Default",
+        "plan": "Plan",
+        "build": "Build",
+        "agent": "Agent",
+        "code": "Code",
+        "architect": "Architect",
+        "ask": "Ask",
+        "__cli_default__": "Default (CLI Config)",
+        "custom (config.toml)": "Custom (config.toml)",
+        "custom (opencode.json)": "Custom (opencode.json)",
+        "custom (settings.json)": "Custom (settings.json)",
+        "default (settings.json)": "Default (settings.json)",
+        "default (cli)": "Default (CLI Config)",
+        "manual": "Ask Approval",
+        "ask before edits/network": "Ask Approval",
+        "auto": "Auto Approve",
+        "approve for me": "Auto Approve",
+        "acceptedits": "Auto Accept Edits",
+        "accept edits": "Auto Accept Edits",
+        "auto_edit": "Auto Accept Edits",
+        "bypasspermissions": "Full Access",
+        "danger-full-access": "Full Access",
+        "full access": "Full Access",
+        "autoapprove": "Full Access",
+        "auto approve": "Full Access",
+        "yolo": "Full Access",
+        "force": "Full Access",
+        "yes-always": "Full Access",
+        "dontask": "Allowlisted Only",
+        "read-only": "Read-Only",
+        "read-only (ask)": "Read-Only",
+        "workspace-write": "Ask Approval",
+        "workspace write": "Ask Approval",
+        "untrusted": "Ask Approval",
+        "on-request": "On Request",
+        "never": "Full Access",
+    ]
+
     public var isFullAccess: Bool {
         switch id.lowercased() {
         case "bypasspermissions", "danger-full-access", "autoapprove", "yolo", "force", "yes-always", "never":
@@ -122,16 +161,17 @@ public struct AgentModeOption: Identifiable, Equatable, Hashable, Sendable {
     public var displayLabel: String {
         let lowerId = id.lowercased()
         let lowerLabel = label.lowercased()
+        let table = L10n.isChinese ? Self.zhTranslations : Self.enTranslations
         if lowerId == "__cli_default__" {
-            return Self.knownTranslations[lowerLabel]
-                ?? Self.knownTranslations[lowerId]
-                ?? (label.isEmpty ? "默认 (CLI 配置)" : label)
+            return table[lowerLabel]
+                ?? table[lowerId]
+                ?? (label.isEmpty ? L10n.t("默认 (CLI 配置)", "Default (CLI Config)") : label)
         }
         if lowerId == "default", lowerLabel == "manual" {
-            return "请求批准"
+            return L10n.t("请求批准", "Ask Approval")
         }
-        return Self.knownTranslations[lowerId]
-            ?? Self.knownTranslations[lowerLabel]
+        return table[lowerId]
+            ?? table[lowerLabel]
             ?? (label.isEmpty ? id : label)
     }
 
@@ -143,6 +183,10 @@ public struct AgentModeOption: Identifiable, Equatable, Hashable, Sendable {
         case "默认 (settings.json)", "默认 (CLI 配置)": return "默认配置"
         case "自动接受编辑": return "自动编辑"
         case "免询问 (仅白名单)": return "免询问"
+        case "Custom (config.toml)", "Custom (opencode.json)", "Custom (settings.json)": return "Custom"
+        case "Default (settings.json)", "Default (CLI Config)": return "Default"
+        case "Auto Accept Edits": return "Auto Edit"
+        case "Allowlisted Only": return "Allowlist"
         default: return displayLabel
         }
     }
@@ -249,7 +293,7 @@ public struct DiscoveredAgentInfo: Identifiable, Equatable, Sendable {
     }
 
     public var asPromptOption: PromptModelOption {
-        PromptModelOption(id: id, name: name, tag: isAvailable ? tag : "未安装")
+        PromptModelOption(id: id, name: name, tag: isAvailable ? tag : L10n.t("未安装", "Not Installed"))
     }
 }
 
@@ -667,11 +711,11 @@ public struct AgentAccountBindingInfo: Identifiable, Equatable, Sendable {
 
     public var kindLabel: String {
         switch kind {
-        case "subscription": return "订阅账号"
+        case "subscription": return L10n.t("订阅账号", "Subscription")
         case "api_key": return "API Key"
-        case "local_api": return "本地 API"
-        case "unauthenticated": return "未绑定"
-        default: return "未知"
+        case "local_api": return L10n.t("本地 API", "Local API")
+        case "unauthenticated": return L10n.t("未绑定", "Not Connected")
+        default: return L10n.t("未知", "Unknown")
         }
     }
 }
@@ -735,7 +779,7 @@ enum AccountCenterJSONParser {
                 statusCode: localRaw["statusCode"] as? Int,
                 modelCount: localRaw["modelCount"] as? Int,
                 providerLabel: localRaw["providerLabel"] as? String,
-                statusLabel: (localRaw["statusLabel"] as? String) ?? "未知"
+                statusLabel: (localRaw["statusLabel"] as? String) ?? L10n.t("未知", "Unknown")
             )
         }()
         let limits = (raw["limits"] as? [[String: Any]] ?? []).map { row in
@@ -846,4 +890,231 @@ enum AccountCenterJSONParser {
         if let n = raw as? NSNumber { return n.doubleValue }
         return nil
     }
+}
+
+// MARK: - Slash Command / Skill / Plugin / MCP Catalog
+
+public enum SlashItemCategory: String, Codable, Hashable, CaseIterable {
+    case skill
+    case plugin
+    case mcp
+    case command
+
+    public var sectionTitle: String {
+        switch self {
+        case .skill: return "Skills"
+        case .plugin: return "Plugins"
+        case .mcp: return "MCP"
+        case .command: return "Commands"
+        }
+    }
+
+    public var sortOrder: Int {
+        switch self {
+        case .command: return 0
+        case .skill: return 1
+        case .plugin: return 2
+        case .mcp: return 3
+        }
+    }
+}
+
+public struct SlashCatalogItem: Identifiable, Codable, Hashable {
+    public let id: String
+    public let name: String
+    public let description: String
+    public let category: SlashItemCategory
+    public let insertText: String
+    public let source: String?
+    public let enabled: Bool?
+
+    public var uniqueKey: String {
+        "\(category.rawValue):\(id)"
+    }
+}
+
+public struct SlashCatalogResponse: Codable {
+    public let agentId: String
+    public let cwd: String?
+    public let items: [SlashCatalogItem]
+}
+
+// MARK: - Extension (Skill / Plugin / MCP) Catalog & Installer
+
+public enum ExtensionCategory: String, Codable, Hashable, CaseIterable {
+    case skill
+    case plugin
+    case mcp
+
+    public var displayName: String {
+        switch self {
+        case .skill: return "Skills"
+        case .plugin: return "Plugins"
+        case .mcp: return "MCP"
+        }
+    }
+}
+
+public enum ExtensionScope: String, Codable, Hashable {
+    case user
+    case project
+
+    public var displayName: String {
+        switch self {
+        case .user: return L10n.t("全局", "Global")
+        case .project: return L10n.t("当前项目", "Project")
+        }
+    }
+}
+
+public struct AgentExtensionCapabilities: Codable, Hashable {
+    public let agentId: String
+    public let supportsSkill: Bool
+    public let supportsPlugin: Bool
+    public let supportsMcp: Bool
+    public let supportsProjectScope: Bool
+    public let pluginNote: String?
+    public let skillFormat: String
+    public let mcpFormat: String
+    public let pluginFormat: String?
+}
+
+public struct InstalledExtensionItem: Identifiable, Codable, Hashable {
+    public let id: String
+    public let name: String
+    public let description: String
+    public let category: ExtensionCategory
+    public let scope: ExtensionScope
+    public let source: String
+    public let location: String?
+    public let removable: Bool
+
+    public var uniqueKey: String {
+        "\(category.rawValue):\(scope.rawValue):\(id)"
+    }
+}
+
+public struct InstallableMcpSpec: Codable, Hashable {
+    public let transport: String // "stdio" | "http" | "sse"
+    public let command: String?
+    public let args: [String]?
+    public let env: [String: String]?
+    public let url: String?
+    public let headers: [String: String]?
+    public let bearerTokenEnvVar: String?
+
+    public init(
+        transport: String,
+        command: String? = nil,
+        args: [String]? = nil,
+        env: [String: String]? = nil,
+        url: String? = nil,
+        headers: [String: String]? = nil,
+        bearerTokenEnvVar: String? = nil
+    ) {
+        self.transport = transport
+        self.command = command
+        self.args = args
+        self.env = env
+        self.url = url
+        self.headers = headers
+        self.bearerTokenEnvVar = bearerTokenEnvVar
+    }
+}
+
+public struct CatalogExtensionItem: Identifiable, Codable, Hashable {
+    public let id: String
+    public let name: String
+    public let description: String
+    public let category: ExtensionCategory
+    public let source: String
+    public let repository: String?
+    public let homepage: String?
+    public let author: String?
+    public let iconUrl: String?
+    public let installed: Bool
+    public let skillSource: String?
+    public let pluginSpec: String?
+    public let mcpSpec: InstallableMcpSpec?
+
+    public var uniqueKey: String {
+        "\(category.rawValue):\(id)"
+    }
+}
+
+public struct ExtensionCatalogResponse: Codable {
+    public let agentId: String
+    public let cwd: String?
+    public let capabilities: AgentExtensionCapabilities
+    public let installed: [InstalledExtensionItem]
+    public let catalog: [CatalogExtensionItem]
+    public let nextCursor: String?
+    public let nextSkillPage: Int?
+    public let totalSkills: Int?
+    public let nextPluginPage: Int?
+}
+
+public struct ExtensionInstallRequest: Codable {
+    public let agentId: String
+    public let category: ExtensionCategory
+    public let scope: ExtensionScope?
+    public let cwd: String?
+    public let id: String
+    public let name: String?
+    public let description: String?
+    public let skillSource: String?
+    public let pluginSpec: String?
+    public let mcpSpec: InstallableMcpSpec?
+
+    public init(
+        agentId: String,
+        category: ExtensionCategory,
+        scope: ExtensionScope? = nil,
+        cwd: String? = nil,
+        id: String,
+        name: String? = nil,
+        description: String? = nil,
+        skillSource: String? = nil,
+        pluginSpec: String? = nil,
+        mcpSpec: InstallableMcpSpec? = nil
+    ) {
+        self.agentId = agentId
+        self.category = category
+        self.scope = scope
+        self.cwd = cwd
+        self.id = id
+        self.name = name
+        self.description = description
+        self.skillSource = skillSource
+        self.pluginSpec = pluginSpec
+        self.mcpSpec = mcpSpec
+    }
+}
+
+public struct ExtensionUninstallRequest: Codable {
+    public let agentId: String
+    public let category: ExtensionCategory
+    public let scope: ExtensionScope?
+    public let cwd: String?
+    public let id: String
+
+    public init(
+        agentId: String,
+        category: ExtensionCategory,
+        scope: ExtensionScope? = nil,
+        cwd: String? = nil,
+        id: String
+    ) {
+        self.agentId = agentId
+        self.category = category
+        self.scope = scope
+        self.cwd = cwd
+        self.id = id
+    }
+}
+
+public struct ExtensionActionResponse: Codable {
+    public let ok: Bool
+    public let message: String
+    public let item: InstalledExtensionItem?
 }

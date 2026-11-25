@@ -139,14 +139,14 @@ public final class AgentClient: NSObject, ObservableObject {
 
     var agentPrompt = promptText
     if !otherFilePaths.isEmpty && attachmentPayloads.isEmpty {
-      let fileNotice = "\n\n附带文件:\n" + otherFilePaths.joined(separator: "\n")
+      let fileNotice = L10n.t("\n\n附带文件:\n", "\n\nAttached files:\n") + otherFilePaths.joined(separator: "\n")
       if agentPrompt.isEmpty {
-        agentPrompt = "请处理以下文件:" + fileNotice
+        agentPrompt = L10n.t("请处理以下文件:", "Please handle the following files:") + fileNotice
       } else {
         agentPrompt += fileNotice
       }
     } else if agentPrompt.isEmpty && !attachmentPayloads.isEmpty {
-      agentPrompt = "请查看附带的附件内容。"
+      agentPrompt = L10n.t("请查看附带的附件内容。", "Please review the attached files.")
     }
 
     state.addMessage(role: "user", content: promptText, attachments: allAttachmentPaths)
@@ -210,6 +210,7 @@ public final class AgentClient: NSObject, ObservableObject {
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     // Force a fresh TCP connection for SSE turns so macOS sleep/idle never reuses a stale keep-alive socket.
     request.setValue("close", forHTTPHeaderField: "Connection")
     request.timeoutInterval = 300
@@ -233,7 +234,7 @@ public final class AgentClient: NSObject, ObservableObject {
     guard let httpBody = try? JSONSerialization.data(withJSONObject: body) else {
       let state = AgentState.shared
       state.finishThinking(sessionId: sessionUUID)
-      state.addMessage(role: "assistant", content: "错误: 请求体序列化失败", isError: true)
+      state.addMessage(role: "assistant", content: L10n.t("错误: 请求体序列化失败", "Error: Failed to serialize request body"), isError: true)
       return
     }
     request.httpBody = httpBody
@@ -247,7 +248,7 @@ public final class AgentClient: NSObject, ObservableObject {
         if let httpResp = response as? HTTPURLResponse, httpResp.statusCode != 200 {
           let state = AgentState.shared
           state.finishThinking(sessionId: sessionUUID)
-          state.addMessage(role: "assistant", content: "服务返回错误状态码: HTTP \(httpResp.statusCode)", isError: true)
+          state.addMessage(role: "assistant", content: L10n.t("服务返回错误状态码: HTTP \(httpResp.statusCode)", "Server returned error status: HTTP \(httpResp.statusCode)"), isError: true)
           return
         }
 
@@ -286,7 +287,7 @@ public final class AgentClient: NSObject, ObservableObject {
         }
         let state = AgentState.shared
         state.finishThinking(sessionId: sessionUUID)
-        state.addMessage(role: "assistant", content: "通讯连接异常: \(error.localizedDescription)", isError: true)
+        state.addMessage(role: "assistant", content: L10n.t("通讯连接异常: \(error.localizedDescription)", "Connection error: \(error.localizedDescription)"), isError: true)
         return
       }
     }
@@ -447,7 +448,7 @@ public final class AgentClient: NSObject, ObservableObject {
       let path = event["path"] as? String
       let diff = event["diff"] as? String
       let command = (event["command"] as? String) ?? ""
-      let reason = (event["reason"] as? String) ?? "执行操作需要确认"
+      let reason = (event["reason"] as? String) ?? L10n.t("执行操作需要确认", "Confirmation required to proceed")
       let planContent = event["planContent"] as? String
       let subagentId = event["subagentId"] as? String
       let subagentName = event["subagentName"] as? String
@@ -485,12 +486,14 @@ public final class AgentClient: NSObject, ObservableObject {
           Task { @MainActor in
             self?.confirmCommand(confirmationId: confirmationId, approved: true)
             AgentState.shared.currentSafetyPrompt = nil
+            AgentState.shared.dismissNotchMessage()
           }
         },
         onReject: { [weak self] in
           Task { @MainActor in
             self?.confirmCommand(confirmationId: confirmationId, approved: false)
             AgentState.shared.currentSafetyPrompt = nil
+            AgentState.shared.dismissNotchMessage()
           }
         },
         onSubmit: { [weak self] approved, optionId, answers, feedback in
@@ -503,9 +506,54 @@ public final class AgentClient: NSObject, ObservableObject {
               feedback: feedback
             )
             AgentState.shared.currentSafetyPrompt = nil
+            AgentState.shared.dismissNotchMessage()
           }
         }
       )
+
+      if !state.isExpanded {
+        let preview = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bannerText = preview.isEmpty ? reason : preview
+        let isSimpleConfirm = parsedQuestions.isEmpty && planContent == nil
+        state.presentNotchMessage(
+          NotchBannerMessage(
+            kind: .confirm,
+            tone: .warning,
+            badge: L10n.t("确认", "Confirm"),
+            text: bannerText,
+            primaryActionTitle: isSimpleConfirm ? L10n.t("允许", "Allow") : L10n.t("去处理", "Review"),
+            secondaryActionTitle: isSimpleConfirm ? L10n.t("拒绝", "Deny") : nil,
+            autoDismissAfter: nil,
+            onPrimaryAction: { [weak self] in
+              if isSimpleConfirm {
+                self?.confirmCommand(confirmationId: confirmationId, approved: true)
+                AgentState.shared.currentSafetyPrompt = nil
+                AgentState.shared.dismissNotchMessage()
+              } else {
+                let s = AgentState.shared
+                s.dismissNotchMessage()
+                s.isExpanded = true
+                if s.chatSessions.contains(where: { $0.id == sessionUUID }) {
+                  s.openSession(sessionUUID)
+                }
+              }
+            },
+            onSecondaryAction: isSimpleConfirm ? { [weak self] in
+              self?.confirmCommand(confirmationId: confirmationId, approved: false)
+              AgentState.shared.currentSafetyPrompt = nil
+              AgentState.shared.dismissNotchMessage()
+            } : nil,
+            onBodyTap: {
+              let s = AgentState.shared
+              s.dismissNotchMessage()
+              s.isExpanded = true
+              if s.chatSessions.contains(where: { $0.id == sessionUUID }) {
+                s.openSession(sessionUUID)
+              }
+            }
+          )
+        )
+      }
 
     case "todo_sync":
       if let todos = event["todos"] as? [[String: Any]] {
@@ -607,9 +655,36 @@ public final class AgentClient: NSObject, ObservableObject {
       let finishedSummary = finishedSession?.messages.last(where: { $0.role == "assistant" && !$0.isError })?.content ?? ""
       NotificationManager.shared.notifyTaskCompleted(
         sessionId: sessionUUID,
-        sessionTitle: finishedSession?.title ?? "新对话",
+        sessionTitle: finishedSession?.title ?? L10n.t("新对话", "New Chat"),
         summary: finishedSummary
       )
+      if !state.isExpanded {
+        let cleanSummary = finishedSummary
+          .replacingOccurrences(of: "\r\n", with: " ")
+          .replacingOccurrences(of: "\n", with: " ")
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = finishedSession?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let bannerText = cleanSummary.isEmpty
+          ? (title.isEmpty ? L10n.t("对话任务已完成", "Task completed") : L10n.t("\(title) 已完成", "\(title) completed"))
+          : cleanSummary
+        state.presentNotchMessage(
+          NotchBannerMessage(
+            kind: .agentDone,
+            tone: .success,
+            badge: L10n.t("完成", "Done"),
+            text: bannerText,
+            autoDismissAfter: 4.5,
+            onBodyTap: {
+              let s = AgentState.shared
+              s.dismissNotchMessage()
+              s.isExpanded = true
+              if s.chatSessions.contains(where: { $0.id == sessionUUID }) {
+                s.openSession(sessionUUID)
+              }
+            }
+          )
+        )
+      }
       Task { @MainActor in
         await self.refreshSessionTitleIfNeeded(sessionUUID: sessionUUID)
         if let next = AgentState.shared.popNextQueuedPrompt(for: sessionUUID) {
@@ -623,16 +698,35 @@ public final class AgentClient: NSObject, ObservableObject {
       }
 
     case "error":
-      let message = (event["message"] as? String) ?? "未知错误"
+      let message = (event["message"] as? String) ?? L10n.t("未知错误", "Unknown error")
       state.finishThinking(sessionId: sessionUUID)
-      state.addMessage(role: "assistant", content: "执行失败: \(message)", isError: true)
+      state.addMessage(role: "assistant", content: L10n.t("执行失败: \(message)", "Execution failed: \(message)"), isError: true)
       let failedSession = state.chatSessions.first(where: { $0.id == sessionUUID })
       NotificationManager.shared.notifyTaskCompleted(
         sessionId: sessionUUID,
-        sessionTitle: failedSession?.title ?? "新对话",
+        sessionTitle: failedSession?.title ?? L10n.t("新对话", "New Chat"),
         summary: message,
         isError: true
       )
+      if !state.isExpanded {
+        state.presentNotchMessage(
+          NotchBannerMessage(
+            kind: .error,
+            tone: .danger,
+            badge: L10n.t("失败", "Failed"),
+            text: message,
+            autoDismissAfter: 5.5,
+            onBodyTap: {
+              let s = AgentState.shared
+              s.dismissNotchMessage()
+              s.isExpanded = true
+              if s.chatSessions.contains(where: { $0.id == sessionUUID }) {
+                s.openSession(sessionUUID)
+              }
+            }
+          )
+        )
+      }
 
     default:
       break
@@ -667,6 +761,7 @@ public final class AgentClient: NSObject, ObservableObject {
 
     if title.isEmpty ||
        title == "新对话" ||
+       title == "New Chat" ||
        title == "Codex 对话" ||
        title == "Claude Code 对话" ||
        title == "OpenCode 对话" ||
@@ -759,6 +854,7 @@ public final class AgentClient: NSObject, ObservableObject {
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     request.timeoutInterval = 55
 
     var payload: [String: Any] = [
@@ -810,6 +906,7 @@ public final class AgentClient: NSObject, ObservableObject {
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     var body: [String: Any] = [
       "confirmationId": confirmationId,
       "approved": approved
@@ -838,6 +935,7 @@ public final class AgentClient: NSObject, ObservableObject {
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     var body: [String: Any] = [
       "sessionId": sessionId.uuidString,
       "numTurns": state.numTurnsToRollback(sessionId: sessionId, checkpointId: checkpointId)
@@ -871,7 +969,7 @@ public final class AgentClient: NSObject, ObservableObject {
             } else {
               AgentState.shared.addMessage(
                 role: "assistant",
-                content: "安全回滚未执行: \(message ?? "后端未返回有效快照")",
+                content: L10n.t("安全回滚未执行: \(message ?? "后端未返回有效快照")", "Safe rollback not executed: \(message ?? "No valid snapshot returned")"),
                 isError: true
               )
             }
@@ -881,7 +979,7 @@ public final class AgentClient: NSObject, ObservableObject {
         await MainActor.run {
           AgentState.shared.addMessage(
             role: "assistant",
-            content: "安全回滚请求失败: \(error.localizedDescription)",
+            content: L10n.t("安全回滚请求失败: \(error.localizedDescription)", "Safe rollback request failed: \(error.localizedDescription)"),
             isError: true
           )
         }
@@ -897,6 +995,7 @@ public final class AgentClient: NSObject, ObservableObject {
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     let sid = sessionId?.uuidString ?? activeSessionId
     if let sid {
       let body: [String: Any] = ["sessionId": sid]
@@ -925,6 +1024,7 @@ public final class AgentClient: NSObject, ObservableObject {
   public func fetchHeatmap(weeks: Int = 22) async -> ([ActivityDay], ActivityStats)? {
     guard let url = URL(string: "\(serverURL)/api/telemetry/heatmap?weeks=\(weeks)") else { return nil }
     var req = URLRequest(url: url)
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     req.timeoutInterval = 3.0
     do {
       let (data, response) = try await URLSession.shared.data(for: req)
@@ -978,6 +1078,7 @@ public final class AgentClient: NSObject, ObservableObject {
     let suffix = force ? "?force=true" : ""
     guard let url = URL(string: "\(serverURL)/api/agents\(suffix)") else { return nil }
     var req = URLRequest(url: url)
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     // Discovery probes multiple CLIs; first cold scan often exceeds 4s.
     req.timeoutInterval = 25.0
     do {
@@ -1016,6 +1117,7 @@ public final class AgentClient: NSObject, ObservableObject {
     var req = URLRequest(url: url)
     req.httpMethod = "POST"
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     req.timeoutInterval = 8
     req.httpBody = try? JSONSerialization.data(withJSONObject: [
       "sessionId": sid,
@@ -1046,7 +1148,7 @@ public final class AgentClient: NSObject, ObservableObject {
     setActive: Bool = false
   ) async -> (ok: Bool, message: String?) {
     guard let url = URL(string: "\(serverURL)/api/account/config") else {
-      return (false, "无效地址")
+      return (false, L10n.t("无效地址", "Invalid URL"))
     }
     var body: [String: Any] = ["agentId": agentId, "setActive": setActive]
     if let model { body["model"] = model }
@@ -1059,6 +1161,7 @@ public final class AgentClient: NSObject, ObservableObject {
     var req = URLRequest(url: url)
     req.httpMethod = "POST"
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     // Local config writes only; discovery refresh happens async after success.
     req.timeoutInterval = 15
     req.httpBody = try? JSONSerialization.data(withJSONObject: body)
@@ -1067,7 +1170,7 @@ public final class AgentClient: NSObject, ObservableObject {
       let (data, response) = try await URLSession.shared.data(for: req)
       guard let http = response as? HTTPURLResponse,
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        return (false, "保存失败")
+        return (false, L10n.t("保存失败", "Save failed"))
       }
       let ok = (json["ok"] as? Bool) ?? (http.statusCode == 200)
       let message = json["message"] as? String
@@ -1106,7 +1209,7 @@ public final class AgentClient: NSObject, ObservableObject {
     model: String? = nil
   ) async -> (ok: Bool, message: String) {
     guard let url = URL(string: "\(serverURL)/api/account/test-provider") else {
-      return (false, "无效地址")
+      return (false, L10n.t("无效地址", "Invalid URL"))
     }
     var body: [String: Any] = [
       "agentId": agentId,
@@ -1120,6 +1223,7 @@ public final class AgentClient: NSObject, ObservableObject {
     var req = URLRequest(url: url)
     req.httpMethod = "POST"
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     req.timeoutInterval = 12
     req.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
@@ -1127,10 +1231,10 @@ public final class AgentClient: NSObject, ObservableObject {
       let (data, response) = try await URLSession.shared.data(for: req)
       guard let http = response as? HTTPURLResponse,
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        return (false, "测试请求失败")
+        return (false, L10n.t("测试请求失败", "Connection test failed"))
       }
       let ok = (json["ok"] as? Bool) ?? (http.statusCode == 200)
-      let message = (json["message"] as? String) ?? (ok ? "连接成功" : "连接失败")
+      let message = (json["message"] as? String) ?? (ok ? L10n.t("连接成功", "Connected") : L10n.t("连接失败", "Connection failed"))
       return (ok, message)
     } catch {
       return (false, error.localizedDescription)
@@ -1146,11 +1250,12 @@ public final class AgentClient: NSObject, ObservableObject {
     method: String? = nil
   ) async -> (ok: Bool, message: String?) {
     guard let url = URL(string: "\(serverURL)/api/account/action") else {
-      return (false, "无效地址")
+      return (false, L10n.t("无效地址", "Invalid URL"))
     }
     var req = URLRequest(url: url)
     req.httpMethod = "POST"
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     req.timeoutInterval = 30
     var body: [String: Any] = [
       "agentId": agentId,
@@ -1168,7 +1273,7 @@ public final class AgentClient: NSObject, ObservableObject {
       let (data, response) = try await URLSession.shared.data(for: req)
       guard let http = response as? HTTPURLResponse,
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        return (false, "操作失败")
+        return (false, L10n.t("操作失败", "Operation failed"))
       }
       let ok = (json["ok"] as? Bool) ?? (http.statusCode == 200)
       let message = json["message"] as? String
@@ -1201,9 +1306,10 @@ public final class AgentClient: NSObject, ObservableObject {
   ) async -> (status: String, progress: Double, stage: String, message: String?) {
     let encoded = agentId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? agentId
     guard let url = URL(string: "\(serverURL)/api/account/install-status?agentId=\(encoded)") else {
-      return ("error", 0, "无效地址", nil)
+      return ("error", 0, L10n.t("无效地址", "Invalid URL"), nil)
     }
     var req = URLRequest(url: url)
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     req.timeoutInterval = 5
     do {
       let (data, _) = try await URLSession.shared.data(for: req)
@@ -1231,6 +1337,7 @@ public final class AgentClient: NSObject, ObservableObject {
       }
     }
     var req = URLRequest(url: url)
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     req.timeoutInterval = 25.0
     do {
       let (data, response) = try await URLSession.shared.data(for: req)
@@ -1284,6 +1391,7 @@ public final class AgentClient: NSObject, ObservableObject {
     }
     guard let url = comps?.url else { return 0 }
     var req = URLRequest(url: url)
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
     req.timeoutInterval = 25.0
     for attempt in 0..<2 {
       do {
@@ -1323,5 +1431,160 @@ public final class AgentClient: NSObject, ObservableObject {
       }
     }
     return 0
+  }
+
+  /// Fetches platform-specific skills, plugins, and MCP servers for the `/` command menu.
+  public func fetchSlashCatalog(agentId: String, cwd: String?, force: Bool = false) async {
+    let cleanAgent = AppConfig.normalizeProviderId(agentId)
+    let cleanCwd = cwd?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let alreadyLoaded = await MainActor.run {
+      !force
+        && AgentState.shared.slashCatalogAgentId == cleanAgent
+        && AgentState.shared.slashCatalogCwd == cleanCwd
+        && !AgentState.shared.slashCatalogItems.isEmpty
+    }
+    if alreadyLoaded { return }
+
+    await MainActor.run {
+      AgentState.shared.isLoadingSlashCatalog = true
+    }
+
+    var comps = URLComponents(string: "\(serverURL)/api/slash-catalog")
+    var queryItems = [URLQueryItem(name: "agentId", value: cleanAgent)]
+    if !cleanCwd.isEmpty {
+      queryItems.append(URLQueryItem(name: "cwd", value: cleanCwd))
+    }
+    comps?.queryItems = queryItems
+
+    guard let url = comps?.url else {
+      await MainActor.run {
+        AgentState.shared.isLoadingSlashCatalog = false
+      }
+      return
+    }
+
+    var req = URLRequest(url: url)
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
+    req.timeoutInterval = 8.0
+
+    do {
+      let (data, response) = try await URLSession.shared.data(for: req)
+      guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+        await MainActor.run {
+          AgentState.shared.isLoadingSlashCatalog = false
+        }
+        return
+      }
+      let decoded = try JSONDecoder().decode(SlashCatalogResponse.self, from: data)
+      await MainActor.run {
+        AgentState.shared.slashCatalogItems = decoded.items
+        AgentState.shared.slashCatalogAgentId = cleanAgent
+        AgentState.shared.slashCatalogCwd = cleanCwd
+        AgentState.shared.isLoadingSlashCatalog = false
+      }
+    } catch {
+      await MainActor.run {
+        AgentState.shared.isLoadingSlashCatalog = false
+      }
+    }
+  }
+
+  /// Fetches extension capabilities, installed items, and curated/registry catalog for an agent.
+  public func fetchExtensionCatalog(
+    agentId: String,
+    cwd: String?,
+    query: String = "",
+    category: String = "all",
+    cursor: String? = nil,
+    skillPage: Int? = nil,
+    pluginPage: Int? = nil
+  ) async -> ExtensionCatalogResponse? {
+    let cleanAgent = AppConfig.normalizeProviderId(agentId)
+    let cleanCwd = cwd?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    var comps = URLComponents(string: "\(serverURL)/api/extensions/catalog")
+    var queryItems = [
+      URLQueryItem(name: "agentId", value: cleanAgent),
+      URLQueryItem(name: "category", value: category),
+    ]
+    if !cleanCwd.isEmpty {
+      queryItems.append(URLQueryItem(name: "cwd", value: cleanCwd))
+    }
+    let cleanQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !cleanQuery.isEmpty {
+      queryItems.append(URLQueryItem(name: "q", value: cleanQuery))
+    }
+    if let cursor, !cursor.isEmpty {
+      queryItems.append(URLQueryItem(name: "cursor", value: cursor))
+    }
+    if let skillPage {
+      queryItems.append(URLQueryItem(name: "skillPage", value: String(skillPage)))
+    }
+    if let pluginPage {
+      queryItems.append(URLQueryItem(name: "pluginPage", value: String(pluginPage)))
+    }
+    comps?.queryItems = queryItems
+    guard let url = comps?.url else { return nil }
+
+    var req = URLRequest(url: url)
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
+    req.timeoutInterval = 18.0
+
+    do {
+      let (data, response) = try await URLSession.shared.data(for: req)
+      guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+        return nil
+      }
+      return try JSONDecoder().decode(ExtensionCatalogResponse.self, from: data)
+    } catch {
+      return nil
+    }
+  }
+
+  /// Installs a Skill, Plugin, or MCP server using the target agent's protocol and format.
+  public func installExtension(_ payload: ExtensionInstallRequest) async -> ExtensionActionResponse {
+    guard let url = URL(string: "\(serverURL)/api/extensions/install") else {
+      return ExtensionActionResponse(ok: false, message: L10n.t("无效的网关地址", "Invalid gateway URL"), item: nil)
+    }
+    var req = URLRequest(url: url)
+    req.httpMethod = "POST"
+    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
+    req.timeoutInterval = 50.0
+
+    do {
+      req.httpBody = try JSONEncoder().encode(payload)
+      let (data, _) = try await URLSession.shared.data(for: req)
+      let decoded = try JSONDecoder().decode(ExtensionActionResponse.self, from: data)
+      if decoded.ok {
+        await fetchSlashCatalog(agentId: payload.agentId, cwd: payload.cwd, force: true)
+      }
+      return decoded
+    } catch {
+      return ExtensionActionResponse(ok: false, message: L10n.t("安装请求失败: \(error.localizedDescription)", "Install request failed: \(error.localizedDescription)"), item: nil)
+    }
+  }
+
+  /// Uninstalls a Skill, Plugin, or MCP server from the target agent.
+  public func uninstallExtension(_ payload: ExtensionUninstallRequest) async -> ExtensionActionResponse {
+    guard let url = URL(string: "\(serverURL)/api/extensions/uninstall") else {
+      return ExtensionActionResponse(ok: false, message: L10n.t("无效的网关地址", "Invalid gateway URL"), item: nil)
+    }
+    var req = URLRequest(url: url)
+    req.httpMethod = "POST"
+    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.setValue(L10n.shortCode, forHTTPHeaderField: "X-Mochi-Lang")
+    req.timeoutInterval = 35.0
+
+    do {
+      req.httpBody = try JSONEncoder().encode(payload)
+      let (data, _) = try await URLSession.shared.data(for: req)
+      let decoded = try JSONDecoder().decode(ExtensionActionResponse.self, from: data)
+      if decoded.ok {
+        await fetchSlashCatalog(agentId: payload.agentId, cwd: payload.cwd, force: true)
+      }
+      return decoded
+    } catch {
+      return ExtensionActionResponse(ok: false, message: L10n.t("卸载请求失败: \(error.localizedDescription)", "Uninstall request failed: \(error.localizedDescription)"), item: nil)
+    }
   }
 }

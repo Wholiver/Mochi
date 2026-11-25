@@ -8,11 +8,11 @@ public struct SubAgentDrawer: View {
             HStack {
                 Image(systemName: "cpu")
                     .foregroundStyle(.primary)
-                Text("本地 Agent 指挥中心")
+                Text(L10n.t("本地 Agent 指挥中心", "Local Agent Command Center"))
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(.white)
                 Spacer()
-                Text("\(state.activeTasks.filter { $0.status == "Running" }.count) 个运行中")
+                Text(L10n.t("\(state.activeTasks.filter { $0.status == "Running" }.count) 个运行中", "\(state.activeTasks.filter { $0.status == "Running" }.count) running"))
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }
@@ -21,7 +21,7 @@ public struct SubAgentDrawer: View {
             if state.activeTasks.isEmpty {
                 HStack {
                     Spacer()
-                    Text("当前暂无活跃的本地 Agent 任务")
+                    Text(L10n.t("当前暂无活跃的本地 Agent 任务", "No active local Agent tasks"))
                         .font(.system(size: 12))
                         .foregroundColor(.gray)
                         .padding(.vertical, 16)

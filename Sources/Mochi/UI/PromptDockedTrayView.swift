@@ -142,7 +142,7 @@ public struct PromptDockedTrayView: View {
             return nil
         }
         if !queuedForSession.isEmpty {
-            return "待发送队列 (\(queuedForSession.count))"
+            return L10n.t("待发送队列 (\(queuedForSession.count))", "Queued (\(queuedForSession.count))")
         }
         return nil
     }
@@ -151,11 +151,11 @@ public struct PromptDockedTrayView: View {
         if let prompt = state.currentSafetyPrompt {
             switch prompt.kind {
             case "ask":
-                return "待确认：\(prompt.questions.first?.question ?? prompt.command)"
+                return L10n.t("待确认：\(prompt.questions.first?.question ?? prompt.command)", "Confirm: \(prompt.questions.first?.question ?? prompt.command)")
             case "plan":
-                return "待审阅：\(prompt.command)"
+                return L10n.t("待审阅：\(prompt.command)", "Review: \(prompt.command)")
             default:
-                return "待授权：\(prompt.command)"
+                return L10n.t("待授权：\(prompt.command)", "Authorize: \(prompt.command)")
             }
         }
         if let plan = state.currentSessionPlan, !plan.isEmpty {
@@ -165,7 +165,7 @@ public struct PromptDockedTrayView: View {
             return plan.title
         }
         if !queuedForSession.isEmpty {
-            return "排队消息 \(queuedForSession.count) 条 · \(queuedForSession[0].text)"
+            return L10n.t("排队消息 \(queuedForSession.count) 条 · \(queuedForSession[0].text)", "\(queuedForSession.count) queued · \(queuedForSession[0].text)")
         }
         return ""
     }
@@ -249,7 +249,7 @@ public struct UnifiedAskApprovalCard: View {
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.55))
 
-                Text(prompt.tool.map { "授权 · \($0)" } ?? "授权请求")
+                Text(prompt.tool.map { L10n.t("授权 · \($0)", "Authorize · \($0)") } ?? L10n.t("授权请求", "Authorization Request"))
                     .font(OpenCodeTheme.Typography.uiSemibold)
                     .foregroundStyle(Color.white.opacity(0.88))
 
@@ -307,7 +307,7 @@ public struct UnifiedAskApprovalCard: View {
             }
 
             HStack(spacing: 8) {
-                secondaryButton("拒绝") {
+                secondaryButton(L10n.t("拒绝", "Deny")) {
                     submit(approved: false, optionId: "reject")
                 }
 
@@ -328,7 +328,7 @@ public struct UnifiedAskApprovalCard: View {
                         }
                     }
                 } else {
-                    primaryButton("允许执行") {
+                    primaryButton(L10n.t("允许执行", "Allow")) {
                         submit(approved: true, optionId: allowOptions.first?.id ?? "allow_once")
                     }
                 }
@@ -446,7 +446,7 @@ public struct UnifiedAskApprovalCard: View {
                 }
             } else {
                 TextField(
-                    "输入回答…",
+                    L10n.t("输入回答…", "Type your answer…"),
                     text: Binding(
                         get: { textInputByQuestion[q.id] ?? "" },
                         set: { textInputByQuestion[q.id] = $0 }
@@ -464,18 +464,18 @@ public struct UnifiedAskApprovalCard: View {
             let allAnswered = prompt.questions.allSatisfy { isQuestionAnswered($0) }
 
             HStack(spacing: 8) {
-                secondaryButton("跳过") {
+                secondaryButton(L10n.t("跳过", "Skip")) {
                     submit(approved: false, optionId: "reject")
                 }
 
                 Spacer()
 
                 if safeIdx + 1 < prompt.questions.count {
-                    primaryButton("下一题", disabled: !currentAnswered) {
+                    primaryButton(L10n.t("下一题", "Next"), disabled: !currentAnswered) {
                         questionIndex += 1
                     }
                 } else {
-                    primaryButton("提交", disabled: !allAnswered) {
+                    primaryButton(L10n.t("提交", "Submit"), disabled: !allAnswered) {
                         submitAnswers()
                     }
                 }
@@ -492,7 +492,7 @@ public struct UnifiedAskApprovalCard: View {
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.55))
 
-                Text("计划审阅")
+                Text(L10n.t("计划审阅", "Plan Review"))
                     .font(OpenCodeTheme.Typography.uiSemibold)
                     .foregroundStyle(Color.white.opacity(0.88))
 
@@ -521,7 +521,7 @@ public struct UnifiedAskApprovalCard: View {
                 Button {
                     withAnimation(.easeOut(duration: 0.15)) { showPlanFull.toggle() }
                 } label: {
-                    Text(showPlanFull ? "收起计划" : "展开完整计划")
+                    Text(showPlanFull ? L10n.t("收起计划", "Collapse Plan") : L10n.t("展开完整计划", "Expand Full Plan"))
                         .font(OpenCodeTheme.Typography.micro)
                         .foregroundStyle(Color.white.opacity(0.55))
                 }
@@ -533,7 +533,7 @@ public struct UnifiedAskApprovalCard: View {
             }
 
             if isEditingPlanFeedback {
-                TextField("输入对计划的修改意见…", text: $planFeedbackText)
+                TextField(L10n.t("输入对计划的修改意见…", "Enter feedback to revise the plan…"), text: $planFeedbackText)
                     .textFieldStyle(.plain)
                     .font(OpenCodeTheme.Typography.ui)
                     .foregroundStyle(Color.white.opacity(0.92))
@@ -544,7 +544,7 @@ public struct UnifiedAskApprovalCard: View {
 
             HStack(spacing: 8) {
                 if isEditingPlanFeedback {
-                    secondaryButton("取消") {
+                    secondaryButton(L10n.t("取消", "Cancel")) {
                         withAnimation(.easeOut(duration: 0.15)) {
                             isEditingPlanFeedback = false
                             planFeedbackText = ""
@@ -552,17 +552,17 @@ public struct UnifiedAskApprovalCard: View {
                     }
                     Spacer()
                     let trimmedFeedback = planFeedbackText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    primaryButton("发送修改意见", disabled: trimmedFeedback.isEmpty) {
+                    primaryButton(L10n.t("发送修改意见", "Send Feedback"), disabled: trimmedFeedback.isEmpty) {
                         submit(approved: false, feedback: trimmedFeedback)
                     }
                 } else {
-                    secondaryButton("继续修改计划") {
+                    secondaryButton(L10n.t("继续修改计划", "Request Changes")) {
                         withAnimation(.easeOut(duration: 0.15)) {
                             isEditingPlanFeedback = true
                         }
                     }
                     Spacer()
-                    primaryButton("批准并开始执行") {
+                    primaryButton(L10n.t("批准并开始执行", "Approve & Run")) {
                         AgentState.shared.switchOutOfPlanMode()
                         submit(approved: true, optionId: "allow_plan")
                     }
@@ -771,7 +771,7 @@ public struct QueuedPromptsTray: View {
                         .foregroundStyle(Color.white.opacity(0.45))
                         .frame(width: 14, alignment: .center)
 
-                    Text(item.text.isEmpty ? "[附件 \(item.attachments.count) 个]" : item.text)
+                    Text(item.text.isEmpty ? L10n.t("[附件 \(item.attachments.count) 个]", "[\(item.attachments.count) attachment(s)]") : item.text)
                         .font(OpenCodeTheme.Typography.ui)
                         .foregroundStyle(Color.white.opacity(0.84))
                         .lineLimit(1)
@@ -787,7 +787,7 @@ public struct QueuedPromptsTray: View {
                             .foregroundStyle(Color.white.opacity(0.55))
                     }
                     .buttonStyle(.plain)
-                    .help("立即插话发送")
+                    .help(L10n.t("立即插话发送", "Send immediately"))
 
                     Button {
                         onRemove(item)
@@ -798,7 +798,7 @@ public struct QueuedPromptsTray: View {
                             .padding(3)
                     }
                     .buttonStyle(.plain)
-                    .help("取消排队")
+                    .help(L10n.t("取消排队", "Remove from queue"))
                 }
                 .padding(.vertical, 3)
             }

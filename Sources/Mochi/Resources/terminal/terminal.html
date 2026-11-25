@@ -59,6 +59,7 @@
       padding: 5px 6px 3px;
       flex-shrink: 0;
       min-width: 0;
+      -webkit-user-drag: none;
     }
 
     .tabs-strip {
@@ -155,7 +156,7 @@
     .tab-group {
       position: relative;
       display: inline-flex;
-      align-items: center;
+      align-items: stretch;
       gap: 2px;
       padding-bottom: 4px;
       flex-shrink: 0;
@@ -187,7 +188,7 @@
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      height: 26px;
+      min-height: 36px;
       padding: 0 9px;
       margin: 0 2px 0 0;
       border-radius: 7px;
@@ -202,6 +203,10 @@
       white-space: nowrap;
       flex-shrink: 0;
       transition: filter 0.12s ease, opacity 0.12s ease;
+      -webkit-user-drag: none;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     .tab-group-header:hover {
@@ -246,14 +251,16 @@
     .tab-item {
       position: relative;
       display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 26px;
-      padding: 0 9px;
-      border-radius: 7px;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: center;
+      padding: 5px 9px 4px;
+      border-radius: 8px;
       font-size: 13px;
       font-weight: 500;
       line-height: 1;
+      -webkit-user-drag: none;
+      touch-action: none;
       color: var(--tab-inactive-fg, var(--text-weak));
       background: var(--tab-inactive-bg, transparent);
       border: none;
@@ -261,6 +268,71 @@
       white-space: nowrap;
       flex-shrink: 0;
       transition: background-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+    }
+
+    .tab-main-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .tab-divider {
+      height: 1px;
+      margin: 4px 3px 3px;
+      border-radius: 1px;
+      background: rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+      transition: background-color 0.12s ease;
+    }
+
+    .tab-item:hover .tab-divider,
+    .tab-item.active .tab-divider {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .tab-status-text {
+      padding: 0 3px;
+      font-size: 10.5px;
+      font-weight: 500;
+      line-height: 1.15;
+      text-align: center;
+      letter-spacing: 0.04em;
+      color: rgba(255, 255, 255, 0.42);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 150px;
+    }
+
+    .tab-item.active .tab-status-text {
+      color: rgba(255, 255, 255, 0.56);
+    }
+
+    .tab-item.is-busy .tab-status-text {
+      color: transparent;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.44) 0%,
+        rgba(255, 255, 255, 0.44) 35%,
+        rgba(255, 255, 255, 0.98) 50%,
+        rgba(255, 255, 255, 0.44) 65%,
+        rgba(255, 255, 255, 0.44) 100%
+      );
+      background-size: 220% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: tab-status-shimmer 1.8s linear infinite;
+    }
+
+    @keyframes tab-status-shimmer {
+      0% {
+        background-position: 150% 0;
+      }
+      100% {
+        background-position: -70% 0;
+      }
     }
 
     .tab-item:hover {
@@ -382,7 +454,7 @@
       position: fixed;
       z-index: 150;
       width: 2px;
-      height: 18px;
+      height: 28px;
       border-radius: 2px;
       background: var(--chrome-accent);
       pointer-events: none;
@@ -521,6 +593,11 @@
     .term-wrapper .xterm-viewport::-webkit-scrollbar {
       display: none;
     }
+
+    /* Hidden until an intentional mouse-drag selection is armed (JS toggles visibility). */
+    .term-wrapper .xterm-selection {
+      visibility: hidden;
+    }
   </style>
 </head>
 <body>
@@ -545,15 +622,15 @@
       <span id="ctxGroupActionLabel">添加到新分组</span>
     </button>
     <button type="button" class="ctx-btn" id="ctxNewInGroupBtn" style="display:none;">
-      <span>在组内新建标签</span>
+      <span id="ctxNewInGroupLabel">在组内新建标签</span>
     </button>
     <button type="button" class="ctx-btn" id="ctxRenameBtn">
-      <span>重命名</span>
-      <span class="ctx-btn-hint">双击</span>
+      <span id="ctxRenameLabel">重命名</span>
+      <span class="ctx-btn-hint" id="ctxRenameHint">双击</span>
     </button>
     <div class="ctx-divider"></div>
     <div class="ctx-colors-section">
-      <div class="ctx-colors-label">颜色</div>
+      <div class="ctx-colors-label" id="ctxColorsLabel">颜色</div>
       <div class="ctx-swatches" id="ctxSwatches"></div>
     </div>
     <div class="ctx-divider"></div>
@@ -567,6 +644,8 @@
   <script>
     const GATEWAY_WS_BASE = 'ws://127.0.0.1:4096/ws/pty';
     const STATE_STORAGE_KEY = 'notch_terminal_state_v1';
+    const TAB_DRAG_THRESHOLD_PX = 14;
+    const TERM_SELECT_THRESHOLD_PX = 12;
     const tabsListEl = document.getElementById('tabsList');
     const scrollLeftBtn = document.getElementById('scrollLeftBtn');
     const scrollRightBtn = document.getElementById('scrollRightBtn');
@@ -581,14 +660,44 @@
     const ctxDeleteBtn = document.getElementById('ctxDeleteBtn');
     const ctxDeleteLabel = document.getElementById('ctxDeleteLabel');
 
+    let mochiLang = 'zh';
+    function t(zh, en) { return mochiLang === 'en' ? en : zh; }
+
+    function applyLanguage(lang) {
+      mochiLang = (lang === 'en') ? 'en' : 'zh';
+      scrollLeftBtn.title = t('向左滚动标签', 'Scroll tabs left');
+      scrollLeftBtn.setAttribute('aria-label', t('向左滚动标签', 'Scroll tabs left'));
+      tabsListEl.setAttribute('aria-label', t('终端标签', 'Terminal tabs'));
+      scrollRightBtn.title = t('向右滚动标签', 'Scroll tabs right');
+      scrollRightBtn.setAttribute('aria-label', t('向右滚动标签', 'Scroll tabs right'));
+      contextMenuEl.setAttribute('aria-label', t('操作菜单', 'Tab actions'));
+      const newInGroup = document.getElementById('ctxNewInGroupLabel');
+      if (newInGroup) newInGroup.textContent = t('在组内新建标签', 'New Tab in Group');
+      const renameLbl = document.getElementById('ctxRenameLabel');
+      if (renameLbl) renameLbl.textContent = t('重命名', 'Rename');
+      const renameHint = document.getElementById('ctxRenameHint');
+      if (renameHint) renameHint.textContent = t('双击', 'Double-click');
+      const colorsLbl = document.getElementById('ctxColorsLabel');
+      if (colorsLbl) colorsLbl.textContent = t('颜色', 'Color');
+      tabs.forEach((tab) => {
+        if (tab.closeBtn) {
+          tab.closeBtn.title = t('关闭 (⌘W)', 'Close (⌘W)');
+          tab.closeBtn.setAttribute('aria-label', t(`关闭 ${tab.title}`, `Close ${tab.title}`));
+        }
+        if (tab.statusTextEl) {
+          tab.statusTextEl.textContent = tab.isBusy ? t('工作中...', 'Working...') : t('空闲...', 'Idle...');
+        }
+      });
+    }
+
     const TAB_COLORS = [
-      { id: 'default', label: '默认', hex: 'rgba(255, 255, 255, 0.32)', solid: null, groupHex: '#9AA0A6' },
-      { id: 'blue',    label: '雾蓝', hex: '#8AB4F8', solid: '#243247', hover: '#2C3D57', fg: '#A8C7FA', muted: '#7A9FD8', groupHex: '#8AB4F8' },
-      { id: 'green',   label: '森绿', hex: '#76D1A6', solid: '#1D3229', hover: '#243E33', fg: '#96E0BD', muted: '#66B590', groupHex: '#76D1A6' },
-      { id: 'amber',   label: '暖金', hex: '#E6B86A', solid: '#352B1B', hover: '#413521', fg: '#F0CA8A', muted: '#C99F5A', groupHex: '#E6B86A' },
-      { id: 'rose',    label: '珊瑚', hex: '#EB8A8E', solid: '#372225', hover: '#442A2E', fg: '#F2A7AA', muted: '#CC767A', groupHex: '#EB8A8E' },
-      { id: 'purple',  label: '烟紫', hex: '#C09BF5', solid: '#2D243B', hover: '#372C49', fg: '#D3B7FA', muted: '#A584D6', groupHex: '#C09BF5' },
-      { id: 'teal',    label: '青碧', hex: '#6ECDD9', solid: '#1B3136', hover: '#223D43', fg: '#8FDCE6', muted: '#5EB1BC', groupHex: '#6ECDD9' }
+      { id: 'default', zh: '默认', en: 'Default', hex: 'rgba(255, 255, 255, 0.32)', solid: null, groupHex: '#9AA0A6' },
+      { id: 'blue',    zh: '雾蓝', en: 'Blue',    hex: '#8AB4F8', solid: '#243247', hover: '#2C3D57', fg: '#A8C7FA', muted: '#7A9FD8', groupHex: '#8AB4F8' },
+      { id: 'green',   zh: '森绿', en: 'Green',   hex: '#76D1A6', solid: '#1D3229', hover: '#243E33', fg: '#96E0BD', muted: '#66B590', groupHex: '#76D1A6' },
+      { id: 'amber',   zh: '暖金', en: 'Amber',   hex: '#E6B86A', solid: '#352B1B', hover: '#413521', fg: '#F0CA8A', muted: '#C99F5A', groupHex: '#E6B86A' },
+      { id: 'rose',    zh: '珊瑚', en: 'Rose',    hex: '#EB8A8E', solid: '#372225', hover: '#442A2E', fg: '#F2A7AA', muted: '#CC767A', groupHex: '#EB8A8E' },
+      { id: 'purple',  zh: '烟紫', en: 'Purple',  hex: '#C09BF5', solid: '#2D243B', hover: '#372C49', fg: '#D3B7FA', muted: '#A584D6', groupHex: '#C09BF5' },
+      { id: 'teal',    zh: '青碧', en: 'Teal',    hex: '#6ECDD9', solid: '#1B3136', hover: '#223D43', fg: '#8FDCE6', muted: '#5EB1BC', groupHex: '#6ECDD9' }
     ];
 
     let tabCounter = 0;
@@ -630,6 +739,14 @@
       } catch {}
     }
 
+    function postTerminalEvent(payload) {
+      try {
+        if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.notchTerminalEvent) {
+          window.webkit.messageHandlers.notchTerminalEvent.postMessage(JSON.stringify(payload));
+        }
+      } catch {}
+    }
+
     function loadSavedState() {
       if (window.__NOTCH_TERMINAL_INITIAL_STATE__ && typeof window.__NOTCH_TERMINAL_INITIAL_STATE__ === 'object') {
         return window.__NOTCH_TERMINAL_INITIAL_STATE__;
@@ -653,6 +770,8 @@
         this.groupId = groupId;
         this.isRenaming = false;
         this.isDestroyed = false;
+        this.activityState = 'idle';
+        this.foregroundProcess = '';
         this.reconnectAttempts = 0;
         this.reconnectTimer = null;
         this.hasShownConnectError = false;
@@ -671,10 +790,10 @@
           cursorBlink: true,
           cursorStyle: 'bar',
           cursorWidth: 2,
-          fontSize: 11,
-          fontWeight: '400',
-          fontWeightBold: '600',
-          fontFamily: "'MesloLGS NF', 'JetBrainsMono Nerd Font', 'JetBrains Mono', Menlo, 'SF Mono', Monaco, monospace",
+          fontSize: 12,
+          fontWeight: '500',
+          fontWeightBold: '700',
+          fontFamily: "'JetBrainsMono Nerd Font', 'JetBrains Mono', 'SF Mono', 'MesloLGS NF', Menlo, Monaco, monospace",
           lineHeight: 1.2,
           scrollback: 5000,
           macOptionIsMeta: true,
@@ -710,40 +829,133 @@
         this.term.loadAddon(this.fitAddon);
         this.term.open(this.wrapperEl);
 
-        // Prevent accidental 1-3px micro-drag from triggering text selection on click
-        let mouseDownPos = null;
-        let dragThresholdPassed = false;
+        // Selection is mouse-drag only: ignore keyboard/trackpad ghosts unless the pointer
+        // actually travels past TERM_SELECT_THRESHOLD_PX (double/triple-click still allowed).
+        // Modes: none | pending | active | held
+        this._selectMode = 'none';
+        this._selectPress = null;
+        this.syncSelectionVisibility = () => {
+          const layer = this.wrapperEl.querySelector('.xterm-selection');
+          if (!layer) return;
+          const show = this._selectMode === 'active' || this._selectMode === 'held';
+          layer.style.visibility = show ? 'visible' : 'hidden';
+        };
+        this.scrubSelection = (force = false) => {
+          if (!this.term.hasSelection()) {
+            this.syncSelectionVisibility();
+            return;
+          }
+          if (!force && (this._selectMode === 'active' || this._selectMode === 'held')) {
+            this.syncSelectionVisibility();
+            return;
+          }
+          this.term.clearSelection();
+          this.syncSelectionVisibility();
+        };
+        const scrubSelection = (force) => this.scrubSelection(force);
+        const disarmSelection = () => {
+          this._selectMode = 'none';
+          this._selectPress = null;
+          if (this._selectWindowUp) {
+            window.removeEventListener('mouseup', this._selectWindowUp);
+            this._selectWindowUp = null;
+          }
+          scrubSelection(true);
+        };
+
+        const finishPointerSelect = (detail) => {
+          const press = this._selectPress;
+          const mode = this._selectMode;
+          this._selectPress = null;
+          if (this._selectWindowUp) {
+            window.removeEventListener('mouseup', this._selectWindowUp);
+            this._selectWindowUp = null;
+          }
+          if ((press && press.detail >= 2) || detail >= 2) {
+            this._selectMode = this.term.hasSelection() ? 'held' : 'none';
+            if (this._selectMode === 'none') scrubSelection(true);
+            else this.syncSelectionVisibility();
+            return;
+          }
+          if (mode === 'active') {
+            this._selectMode = this.term.hasSelection() ? 'held' : 'none';
+            if (this._selectMode === 'none') scrubSelection(true);
+            else this.syncSelectionVisibility();
+            return;
+          }
+          disarmSelection();
+        };
+
         this.wrapperEl.addEventListener('mousedown', (e) => {
-          if (e.button === 0) {
-            mouseDownPos = { x: e.clientX, y: e.clientY };
-            dragThresholdPassed = false;
+          if (e.button !== 0) return;
+          // Fresh click drops any previous held selection unless Shift-extending.
+          if (!e.shiftKey) scrubSelection(true);
+          this._selectMode = 'pending';
+          this._selectPress = { x: e.clientX, y: e.clientY, detail: e.detail };
+          if (this._selectWindowUp) {
+            window.removeEventListener('mouseup', this._selectWindowUp);
           }
+          this._selectWindowUp = (ev) => {
+            if (ev.button !== 0) return;
+            // Bubble phase so xterm finalizes selection first.
+            finishPointerSelect(ev.detail);
+          };
+          window.addEventListener('mouseup', this._selectWindowUp);
         }, true);
+
         this.wrapperEl.addEventListener('mousemove', (e) => {
-          if (mouseDownPos && !dragThresholdPassed && (e.buttons & 1)) {
-            if (Math.hypot(e.clientX - mouseDownPos.x, e.clientY - mouseDownPos.y) < 4) {
-              e.stopPropagation();
-            } else {
-              dragThresholdPassed = true;
-            }
+          if (this._selectMode !== 'pending' || !this._selectPress) return;
+          const dist = Math.hypot(e.clientX - this._selectPress.x, e.clientY - this._selectPress.y);
+          if (dist < TERM_SELECT_THRESHOLD_PX) {
+            // Block xterm from growing a selection on tiny pointer jitter.
+            // Do not clearSelection here — that would kill xterm's drag anchor.
+            e.stopImmediatePropagation();
+            return;
           }
+          this._selectMode = 'active';
+          this.syncSelectionVisibility();
         }, true);
-        window.addEventListener('mouseup', () => {
-          mouseDownPos = null;
-          dragThresholdPassed = false;
+
+        this.wrapperEl.addEventListener('mouseleave', () => {
+          if (this._selectMode === 'pending') disarmSelection();
+        });
+        this.wrapperEl.addEventListener('paste', () => disarmSelection(), true);
+
+        this.term.onSelectionChange(() => {
+          // Only mouse-earned selections may remain; everything else is a ghost.
+          if (this._selectMode === 'active' || this._selectMode === 'held') {
+            this.syncSelectionVisibility();
+            return;
+          }
+          if (this._selectMode === 'pending') {
+            this.syncSelectionVisibility(); // keep hidden until drag threshold
+            return;
+          }
+          scrubSelection(true);
         });
 
+        // Let xterm.js handle mouse selection natively; clear any active selection when user types/sends input
         this.term.onData(data => {
           // Suppress xterm.js terminal query responses (DA1, DECRPM, OSC 11, etc.) triggered by historical replay
           if (this.pendingReplayWrites > 0 && /^\x1b[\[\]]/.test(data)) {
             return;
           }
+          disarmSelection();
           if (this.ws && this.ws.readyState === WebSocket.OPEN) {
             this.ws.send(JSON.stringify({ type: 'input', data }));
           }
         });
 
         this.term.attachCustomKeyEventHandler((e) => {
+          // Pure modifier keys (e.g. Shift for IME toggle) must not trigger xterm's composition/scrollOnUserInput scrollToBottom.
+          if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta' || e.key === 'CapsLock') {
+            return false;
+          }
+          if (e.type === 'keydown') {
+            // Keep Cmd/Ctrl+C while a held mouse selection exists; everything else drops it.
+            const isCopy = (e.metaKey || e.ctrlKey) && (e.key === 'c' || e.key === 'C');
+            if (!isCopy) disarmSelection();
+          }
           if (e.type === 'keydown' && e.repeat && e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
             e.preventDefault();
             if (this.ws && this.ws.readyState === WebSocket.OPEN) {
@@ -768,6 +980,9 @@
         iconEl.setAttribute('aria-hidden', 'true');
         iconEl.innerHTML = `<path d="M3 4.5L6.5 8L3 11.5M8 11.5H13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`;
 
+        this.mainRowEl = document.createElement('div');
+        this.mainRowEl.className = 'tab-main-row';
+
         this.titleEl = document.createElement('span');
         this.titleEl.className = 'tab-title';
         this.titleEl.textContent = this.title;
@@ -775,8 +990,8 @@
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = 'tab-close';
-        closeBtn.title = '关闭 (⌘W)';
-        closeBtn.setAttribute('aria-label', `关闭 ${this.title}`);
+        closeBtn.title = t('关闭 (⌘W)', 'Close (⌘W)');
+        closeBtn.setAttribute('aria-label', t(`关闭 ${this.title}`, `Close ${this.title}`));
         closeBtn.innerHTML = `
           <svg width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden="true">
             <path d="M1.5 1.5L6.5 6.5M6.5 1.5L1.5 6.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -784,17 +999,36 @@
         `;
         this.closeBtn = closeBtn;
 
-        this.tabEl.appendChild(iconEl);
-        this.tabEl.appendChild(this.titleEl);
-        this.tabEl.appendChild(closeBtn);
+        this.mainRowEl.appendChild(iconEl);
+        this.mainRowEl.appendChild(this.titleEl);
+        this.mainRowEl.appendChild(closeBtn);
+
+        this.dividerEl = document.createElement('div');
+        this.dividerEl.className = 'tab-divider';
+        this.dividerEl.setAttribute('aria-hidden', 'true');
+
+        this.statusTextEl = document.createElement('div');
+        this.statusTextEl.className = 'tab-status-text';
+        this.statusTextEl.textContent = t('空闲...', 'Idle...');
+
+        this.tabEl.appendChild(this.mainRowEl);
+        this.tabEl.appendChild(this.dividerEl);
+        this.tabEl.appendChild(this.statusTextEl);
+
+        this.setActivityStatus('idle');
 
         closeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           closeTab(this.id);
         });
 
-        this.tabEl.addEventListener('click', () => {
-          if (!this.isRenaming && !dragState.justDragged) activateTab(this.id);
+        this.tabEl.addEventListener('click', (e) => {
+          if (consumeSuppressedClick()) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          if (!this.isRenaming) activateTab(this.id);
         });
 
         this.tabEl.addEventListener('dblclick', (e) => {
@@ -816,9 +1050,10 @@
           }
         });
 
-        this.tabEl.addEventListener('pointerdown', (e) => {
-          if (e.button !== 0 || this.isRenaming || e.target.closest('.tab-close')) return;
-          startDrag('tab', this.id, this.title, this.tabEl, e);
+        bindDeferredDrag(this.tabEl, {
+          kind: 'tab',
+          id: this.id,
+          shouldIgnore: (e) => this.isRenaming || !!e.target.closest('.tab-close')
         });
 
         this.setColor(this.colorId);
@@ -846,6 +1081,20 @@
         saveState();
       }
 
+      setActivityStatus(state, processName = '') {
+        const nextState = state === 'busy' ? 'busy' : 'idle';
+        const nextProc = nextState === 'busy' ? (processName || '') : '';
+        this.activityState = nextState;
+        this.foregroundProcess = nextProc;
+        const isBusy = nextState === 'busy';
+        const label = isBusy ? t('工作中...', 'Working...') : t('空闲...', 'Idle...');
+        this.tabEl.classList.toggle('is-busy', isBusy);
+        if (this.statusTextEl) {
+          this.statusTextEl.textContent = label;
+        }
+        this.tabEl.removeAttribute('title');
+      }
+
       startRename() {
         if (this.isRenaming) return;
         this.isRenaming = true;
@@ -856,11 +1105,11 @@
         input.type = 'text';
         input.className = 'tab-rename-input';
         input.value = this.title;
-        input.setAttribute('aria-label', '重命名终端标签');
+        input.setAttribute('aria-label', t('重命名终端标签', 'Rename terminal tab'));
         input.style.width = `${Math.max(48, Math.min(124, this.titleEl.offsetWidth + 16))}px`;
 
         this.titleEl.style.display = 'none';
-        this.tabEl.insertBefore(input, this.closeBtn);
+        this.mainRowEl.insertBefore(input, this.closeBtn);
 
         let finished = false;
         const finish = (commit) => {
@@ -871,7 +1120,7 @@
             if (next) {
               this.title = next;
               this.titleEl.textContent = next;
-              this.closeBtn.setAttribute('aria-label', `关闭 ${next}`);
+              this.closeBtn.setAttribute('aria-label', t(`关闭 ${next}`, `Close ${next}`));
               saveState();
             }
           }
@@ -931,9 +1180,30 @@
                 this.pendingReplayWrites = Math.max(0, this.pendingReplayWrites - 1);
               });
             } else if (frame.type === 'output') {
-              this.term.write(frame.data);
+              this.term.write(frame.data, () => {
+                // Output must not resurrect a selection that wasn't mouse-held.
+                if (typeof this.scrubSelection === 'function') {
+                  if (this._selectMode !== 'held' && this._selectMode !== 'active') {
+                    this.scrubSelection(true);
+                  }
+                }
+              });
+            } else if (frame.type === 'status') {
+              const prevState = this.activityState;
+              const prevProc = this.foregroundProcess;
+              this.setActivityStatus(frame.state, frame.processName);
+              if (prevState === 'busy' && this.activityState === 'idle') {
+                postTerminalEvent({
+                  type: 'taskCompleted',
+                  tabId: this.id,
+                  tabTitle: this.title,
+                  sessionId: this.sessionId,
+                  processName: prevProc || ''
+                });
+              }
             } else if (frame.type === 'exit') {
-              this.term.writeln(`\r\n\x1b[90m[进程已退出 (代码 ${frame.exitCode})]\x1b[0m`);
+              this.setActivityStatus('idle');
+              this.term.writeln(`\r\n\x1b[90m[${t(`进程已退出 (代码 ${frame.exitCode})`, `Process exited (code ${frame.exitCode})`)}]\x1b[0m`);
             }
           } catch {
             this.term.write(event.data);
@@ -943,11 +1213,12 @@
         this.ws.onerror = () => {};
 
         this.ws.onclose = () => {
+          this.setActivityStatus('idle');
           if (this.isDestroyed) return;
           this.reconnectAttempts += 1;
           if (!this.hasShownConnectError && this.reconnectAttempts >= 6) {
             this.hasShownConnectError = true;
-            this.term.writeln('\r\n\x1b[31m[网关连接失败，请确认 Mochi Gateway 正在运行]\x1b[0m');
+            this.term.writeln(`\r\n\x1b[31m[${t('网关连接失败，请确认 Mochi Gateway 正在运行', 'Gateway connection failed. Make sure Mochi Gateway is running')}]\x1b[0m`);
           }
           const delay = this.reconnectAttempts < 8
             ? 150
@@ -975,6 +1246,10 @@
 
       destroy() {
         this.isDestroyed = true;
+        if (this._selectWindowUp) {
+          window.removeEventListener('mouseup', this._selectWindowUp);
+          this._selectWindowUp = null;
+        }
         if (this.reconnectTimer) {
           clearTimeout(this.reconnectTimer);
           this.reconnectTimer = null;
@@ -1042,7 +1317,7 @@
         const headerEl = document.createElement('button');
         headerEl.type = 'button';
         headerEl.className = 'tab-group-header';
-        headerEl.title = group.collapsed ? `展开分组 ${group.title}` : `折叠分组 ${group.title}`;
+        headerEl.title = group.collapsed ? t(`展开分组 ${group.title}`, `Expand group ${group.title}`) : t(`折叠分组 ${group.title}`, `Collapse group ${group.title}`);
 
         const titleSpan = document.createElement('span');
         titleSpan.className = 'tab-group-title';
@@ -1056,8 +1331,12 @@
           headerEl.appendChild(countSpan);
         }
 
-        headerEl.addEventListener('click', () => {
-          if (dragState.justDragged) return;
+        headerEl.addEventListener('click', (e) => {
+          if (consumeSuppressedClick()) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
           group.collapsed = !group.collapsed;
           renderTabStrip();
         });
@@ -1073,9 +1352,10 @@
           openContextMenu('group', gid, e.clientX, e.clientY);
         });
 
-        headerEl.addEventListener('pointerdown', (e) => {
-          if (e.button !== 0 || headerEl.querySelector('input')) return;
-          startDrag('group', gid, group.title, headerEl, e);
+        bindDeferredDrag(headerEl, {
+          kind: 'group',
+          id: gid,
+          shouldIgnore: () => !!headerEl.querySelector('input')
         });
 
         groupEl.appendChild(headerEl);
@@ -1098,7 +1378,7 @@
       const colorId = colorCycle[(groupCounter - 1) % colorCycle.length];
       const group = {
         id: 'grp_' + groupCounter,
-        title: `分组 ${groupCounter}`,
+        title: t(`分组 ${groupCounter}`, `Group ${groupCounter}`),
         colorId,
         collapsed: false
       };
@@ -1114,7 +1394,7 @@
       input.type = 'text';
       input.className = 'group-rename-input';
       input.value = group.title;
-      input.setAttribute('aria-label', '重命名分组');
+      input.setAttribute('aria-label', t('重命名分组', 'Rename group'));
       input.style.width = `${Math.max(40, Math.min(100, titleSpan.offsetWidth + 14))}px`;
 
       titleSpan.style.display = 'none';
@@ -1153,37 +1433,23 @@
       });
     }
 
-    /* Pointer-based Dragging (Reorder tabs, join/leave groups, reorder entire groups) */
+    /* Pointer drag for Tabs & Groups — only starts after a movement threshold */
     const dragState = {
       active: false,
-      justDragged: false,
       kind: null, // 'tab' | 'group'
       id: null,
-      title: '',
       sourceEl: null,
-      ghostEl: null,
-      startX: 0,
-      startY: 0,
       dropTargetGroupId: null,
       dropMergeTabId: null,
-      dropTabIndex: -1
+      dropTabIndex: -1,
+      pointerId: null
     };
+    let suppressNextClick = false;
 
-    function startDrag(kind, id, title, sourceEl, e) {
-      dragState.active = false;
-      dragState.kind = kind;
-      dragState.id = id;
-      dragState.title = title;
-      dragState.sourceEl = sourceEl;
-      dragState.startX = e.clientX;
-      dragState.startY = e.clientY;
-      dragState.dropTargetGroupId = null;
-      dragState.dropMergeTabId = null;
-      dragState.dropTabIndex = -1;
-
-      window.addEventListener('pointermove', onDragMove);
-      window.addEventListener('pointerup', onDragEnd);
-      window.addEventListener('pointercancel', onDragEnd);
+    function consumeSuppressedClick() {
+      if (!suppressNextClick) return false;
+      suppressNextClick = false;
+      return true;
     }
 
     function clearGroupDropHighlights() {
@@ -1195,54 +1461,96 @@
       });
     }
 
-    function onDragMove(e) {
-      const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
-      if (!dragState.active) {
-        if (dist < 5) return;
-        dragState.active = true;
-        closeContextMenu();
-        dragState.sourceEl.classList.add('is-dragging');
+    function startPointerDrag(kind, id, sourceEl) {
+      closeContextMenu();
+      dragState.active = true;
+      dragState.kind = kind;
+      dragState.id = id;
+      dragState.sourceEl = sourceEl;
+      dragState.dropTargetGroupId = null;
+      dragState.dropMergeTabId = null;
+      dragState.dropTabIndex = -1;
+      sourceEl.classList.add('is-dragging');
+      document.body.style.cursor = 'grabbing';
+    }
 
-        const ghost = document.createElement('div');
-        ghost.className = 'drag-ghost';
-        ghost.textContent = dragState.title;
-        document.body.appendChild(ghost);
-        dragState.ghostEl = ghost;
-      }
+    function bindDeferredDrag(el, { kind, id, shouldIgnore }) {
+      el.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        if (typeof shouldIgnore === 'function' && shouldIgnore(e)) return;
+        if (dragState.active) return;
 
-      if (dragState.ghostEl) {
-        dragState.ghostEl.style.left = `${e.clientX}px`;
-        dragState.ghostEl.style.top = `${e.clientY}px`;
-      }
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const pointerId = e.pointerId;
+        let started = false;
 
+        const onMove = (ev) => {
+          if (ev.pointerId !== pointerId) return;
+          if (!started) {
+            if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < TAB_DRAG_THRESHOLD_PX) {
+              return;
+            }
+            started = true;
+            try { el.setPointerCapture(pointerId); } catch {}
+            startPointerDrag(kind, id, el);
+          }
+          computeDropTarget(ev);
+        };
+
+        const armClickSuppress = () => {
+          suppressNextClick = true;
+          setTimeout(() => { suppressNextClick = false; }, 80);
+        };
+
+        const onUp = (ev) => {
+          if (ev.pointerId !== pointerId) return;
+          cleanup();
+          if (!started) return;
+          armClickSuppress();
+          commitNativeDrop();
+          endNativeDrag();
+        };
+
+        const onCancel = (ev) => {
+          if (ev.pointerId !== pointerId) return;
+          cleanup();
+          if (!started) return;
+          armClickSuppress();
+          endNativeDrag();
+        };
+
+        const cleanup = () => {
+          window.removeEventListener('pointermove', onMove, true);
+          window.removeEventListener('pointerup', onUp, true);
+          window.removeEventListener('pointercancel', onCancel, true);
+          try { el.releasePointerCapture(pointerId); } catch {}
+        };
+
+        window.addEventListener('pointermove', onMove, true);
+        window.addEventListener('pointerup', onUp, true);
+        window.addEventListener('pointercancel', onCancel, true);
+      });
+    }
+
+    function computeDropTarget(e) {
       clearGroupDropHighlights();
       dragState.dropMergeTabId = null;
 
       if (dragState.kind === 'tab') {
-        if (dragState.ghostEl) dragState.ghostEl.textContent = dragState.title;
-
-        // Check if hovering over a group header to join that group
         const groupHeaders = Array.from(tabsListEl.querySelectorAll('.tab-group-header'));
-        let matchedGroupHeader = null;
         for (const gh of groupHeaders) {
           const r = gh.getBoundingClientRect();
           if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6) {
-            matchedGroupHeader = gh;
-            break;
+            const groupEl = gh.closest('.tab-group');
+            groupEl.classList.add('is-drop-target');
+            dragState.dropTargetGroupId = groupEl.dataset.groupId;
+            dragState.dropTabIndex = -1;
+            dropIndicatorEl.style.display = 'none';
+            return;
           }
         }
 
-        if (matchedGroupHeader) {
-          const groupEl = matchedGroupHeader.closest('.tab-group');
-          groupEl.classList.add('is-drop-target');
-          dragState.dropTargetGroupId = groupEl.dataset.groupId;
-          dragState.dropTabIndex = -1;
-          dropIndicatorEl.style.display = 'none';
-          if (dragState.ghostEl) dragState.ghostEl.textContent = `${dragState.title} · 加入分组`;
-          return;
-        }
-
-        // Check if hovering over the center of another tab to merge into a new/existing group
         const visibleTabs = Array.from(tabsListEl.querySelectorAll('.tab-item'));
         for (const el of visibleTabs) {
           const tid = el.dataset.tabId;
@@ -1260,31 +1568,27 @@
                 const groupEl = el.closest('.tab-group');
                 if (groupEl) groupEl.classList.add('is-drop-target');
                 dragState.dropTargetGroupId = targetTab.groupId;
-                if (dragState.ghostEl) dragState.ghostEl.textContent = `${dragState.title} · 加入分组`;
               } else {
                 el.classList.add('is-group-target');
                 dragState.dropTargetGroupId = null;
-                if (dragState.ghostEl) dragState.ghostEl.textContent = `${dragState.title} · 新建分组`;
               }
               return;
             }
           }
         }
 
-        // Otherwise compute insertion slot among visible tabs
         let insertIdx = tabs.length;
         let indicatorX = 0;
         let indicatorTop = 0;
         let targetGroupId = null;
-
         let found = false;
+
         for (const el of visibleTabs) {
           const r = el.getBoundingClientRect();
           if (e.clientX < r.left + r.width / 2) {
-            const tid = el.dataset.tabId;
-            insertIdx = tabs.findIndex(t => t.id === tid);
+            insertIdx = tabs.findIndex(t => t.id === el.dataset.tabId);
             indicatorX = r.left - 2;
-            indicatorTop = r.top + (r.height - 18) / 2;
+            indicatorTop = r.top + (r.height - 28) / 2;
             const parentGroup = el.closest('.tab-group');
             targetGroupId = parentGroup ? parentGroup.dataset.groupId : null;
             found = true;
@@ -1296,9 +1600,8 @@
           const last = visibleTabs[visibleTabs.length - 1];
           const r = last.getBoundingClientRect();
           indicatorX = r.right + 2;
-          indicatorTop = r.top + (r.height - 18) / 2;
+          indicatorTop = r.top + (r.height - 28) / 2;
           const parentGroup = last.closest('.tab-group');
-          // Only stay in group if pointer is still inside the group's right edge
           if (parentGroup && e.clientX <= parentGroup.getBoundingClientRect().right + 4) {
             targetGroupId = parentGroup.dataset.groupId;
           }
@@ -1310,7 +1613,6 @@
         dropIndicatorEl.style.left = `${indicatorX}px`;
         dropIndicatorEl.style.top = `${indicatorTop}px`;
       } else if (dragState.kind === 'group') {
-        // Reorder entire group relative to top-level children in tabsListEl
         const children = Array.from(tabsListEl.children);
         let indicatorX = 0;
         let indicatorTop = 0;
@@ -1321,12 +1623,11 @@
           const r = ch.getBoundingClientRect();
           if (e.clientX < r.left + r.width / 2) {
             indicatorX = r.left - 2;
-            indicatorTop = r.top + (r.height - 18) / 2;
+            indicatorTop = r.top + (r.height - 28) / 2;
             if (ch.classList.contains('tab-item')) {
               targetTabIndex = tabs.findIndex(t => t.id === ch.dataset.tabId);
             } else if (ch.classList.contains('tab-group')) {
-              const gid = ch.dataset.groupId;
-              targetTabIndex = tabs.findIndex(t => t.groupId === gid);
+              targetTabIndex = tabs.findIndex(t => t.groupId === ch.dataset.groupId);
             }
             found = true;
             break;
@@ -1336,7 +1637,7 @@
         if (!found && children.length > 0) {
           const r = children[children.length - 1].getBoundingClientRect();
           indicatorX = r.right + 2;
-          indicatorTop = r.top + (r.height - 18) / 2;
+          indicatorTop = r.top + (r.height - 28) / 2;
         }
 
         dragState.dropTabIndex = targetTabIndex;
@@ -1346,88 +1647,77 @@
       }
     }
 
-    function onDragEnd() {
-      window.removeEventListener('pointermove', onDragMove);
-      window.removeEventListener('pointerup', onDragEnd);
-      window.removeEventListener('pointercancel', onDragEnd);
-
-      if (dragState.sourceEl) dragState.sourceEl.classList.remove('is-dragging');
-      if (dragState.ghostEl && dragState.ghostEl.parentNode) {
-        dragState.ghostEl.parentNode.removeChild(dragState.ghostEl);
-      }
-      clearGroupDropHighlights();
-      dropIndicatorEl.style.display = 'none';
-
-      if (dragState.active) {
-        dragState.justDragged = true;
-        setTimeout(() => { dragState.justDragged = false; }, 40);
-
-        if (dragState.kind === 'tab') {
-          const fromIdx = tabs.findIndex(t => t.id === dragState.id);
-          if (fromIdx !== -1) {
-            if (dragState.dropMergeTabId) {
-              const targetIdx = tabs.findIndex(t => t.id === dragState.dropMergeTabId);
-              if (targetIdx !== -1 && targetIdx !== fromIdx) {
-                const targetTab = tabs[targetIdx];
-                let groupId = targetTab.groupId;
-                if (!groupId) {
-                  const newGrp = createGroupWithTab(targetTab.id);
-                  groupId = newGrp ? newGrp.id : null;
-                }
-                if (groupId) {
-                  const [moved] = tabs.splice(fromIdx, 1);
-                  moved.groupId = groupId;
-                  const updatedTargetIdx = tabs.findIndex(t => t.id === targetTab.id);
-                  tabs.splice(updatedTargetIdx + 1, 0, moved);
-                  renderTabStrip();
-                }
+    function commitNativeDrop() {
+      if (!dragState.active) return;
+      if (dragState.kind === 'tab') {
+        const fromIdx = tabs.findIndex(t => t.id === dragState.id);
+        if (fromIdx !== -1) {
+          if (dragState.dropMergeTabId) {
+            const targetIdx = tabs.findIndex(t => t.id === dragState.dropMergeTabId);
+            if (targetIdx !== -1 && targetIdx !== fromIdx) {
+              const targetTab = tabs[targetIdx];
+              let groupId = targetTab.groupId;
+              if (!groupId) {
+                const newGrp = createGroupWithTab(targetTab.id);
+                groupId = newGrp ? newGrp.id : null;
               }
-            } else if (dragState.dropTabIndex === -1 && dragState.dropTargetGroupId) {
-              // Dropped onto a group header: move tab into end of that group and expand it
-              const grp = groups.find(g => g.id === dragState.dropTargetGroupId);
-              if (grp) grp.collapsed = false;
-              const [moved] = tabs.splice(fromIdx, 1);
-              moved.groupId = dragState.dropTargetGroupId;
-              let lastInGrp = -1;
-              for (let k = tabs.length - 1; k >= 0; k--) {
-                if (tabs[k].groupId === dragState.dropTargetGroupId) {
-                  lastInGrp = k;
-                  break;
-                }
+              if (groupId) {
+                const [moved] = tabs.splice(fromIdx, 1);
+                moved.groupId = groupId;
+                const updatedTargetIdx = tabs.findIndex(t => t.id === targetTab.id);
+                tabs.splice(updatedTargetIdx + 1, 0, moved);
+                renderTabStrip();
               }
-              tabs.splice(lastInGrp + 1, 0, moved);
-              renderTabStrip();
-            } else if (dragState.dropTabIndex >= 0) {
-              let toIdx = dragState.dropTabIndex;
-              const [moved] = tabs.splice(fromIdx, 1);
-              if (fromIdx < toIdx) toIdx--;
-              moved.groupId = dragState.dropTargetGroupId;
-              tabs.splice(Math.max(0, toIdx), 0, moved);
-              renderTabStrip();
             }
-          }
-        } else if (dragState.kind === 'group' && dragState.dropTabIndex >= 0) {
-          const gid = dragState.id;
-          const groupTabs = tabs.filter(t => t.groupId === gid);
-          if (groupTabs.length > 0) {
-            const firstIdx = tabs.findIndex(t => t.groupId === gid);
-            let toIdx = dragState.dropTabIndex;
-            // Remove group tabs
+          } else if (dragState.dropTabIndex === -1 && dragState.dropTargetGroupId) {
+            const grp = groups.find(g => g.id === dragState.dropTargetGroupId);
+            if (grp) grp.collapsed = false;
+            const [moved] = tabs.splice(fromIdx, 1);
+            moved.groupId = dragState.dropTargetGroupId;
+            let lastInGrp = -1;
             for (let k = tabs.length - 1; k >= 0; k--) {
-              if (tabs[k].groupId === gid) tabs.splice(k, 1);
+              if (tabs[k].groupId === dragState.dropTargetGroupId) {
+                lastInGrp = k;
+                break;
+              }
             }
-            if (firstIdx < toIdx) {
-              toIdx = Math.max(0, toIdx - groupTabs.length);
-            }
-            tabs.splice(Math.min(toIdx, tabs.length), 0, ...groupTabs);
+            tabs.splice(lastInGrp + 1, 0, moved);
+            renderTabStrip();
+          } else if (dragState.dropTabIndex >= 0) {
+            let toIdx = dragState.dropTabIndex;
+            const [moved] = tabs.splice(fromIdx, 1);
+            if (fromIdx < toIdx) toIdx--;
+            moved.groupId = dragState.dropTargetGroupId;
+            tabs.splice(Math.max(0, toIdx), 0, moved);
             renderTabStrip();
           }
         }
+      } else if (dragState.kind === 'group' && dragState.dropTabIndex >= 0) {
+        const gid = dragState.id;
+        const groupTabs = tabs.filter(t => t.groupId === gid);
+        if (groupTabs.length > 0) {
+          const firstIdx = tabs.findIndex(t => t.groupId === gid);
+          let toIdx = dragState.dropTabIndex;
+          for (let k = tabs.length - 1; k >= 0; k--) {
+            if (tabs[k].groupId === gid) tabs.splice(k, 1);
+          }
+          if (firstIdx < toIdx) {
+            toIdx = Math.max(0, toIdx - groupTabs.length);
+          }
+          tabs.splice(Math.min(toIdx, tabs.length), 0, ...groupTabs);
+          renderTabStrip();
+        }
       }
+    }
 
+    function endNativeDrag() {
+      if (dragState.sourceEl) dragState.sourceEl.classList.remove('is-dragging');
+      clearGroupDropHighlights();
+      dropIndicatorEl.style.display = 'none';
       dragState.active = false;
-      dragState.ghostEl = null;
       dragState.sourceEl = null;
+      dragState.pointerId = null;
+      document.body.style.cursor = '';
     }
 
     /* Context Menu */
@@ -1439,13 +1729,13 @@
       if (!targetObj) return;
 
       if (kind === 'tab') {
-        ctxGroupActionLabel.textContent = targetObj.groupId ? '移出分组' : '添加到新分组';
+        ctxGroupActionLabel.textContent = targetObj.groupId ? t('移出分组', 'Remove from Group') : t('添加到新分组', 'Add to New Group');
         ctxNewInGroupBtn.style.display = 'none';
-        ctxDeleteLabel.textContent = '关闭标签';
+        ctxDeleteLabel.textContent = t('关闭标签', 'Close Tab');
       } else {
-        ctxGroupActionLabel.textContent = '取消分组';
+        ctxGroupActionLabel.textContent = t('取消分组', 'Ungroup');
         ctxNewInGroupBtn.style.display = 'flex';
-        ctxDeleteLabel.textContent = '关闭分组';
+        ctxDeleteLabel.textContent = t('关闭分组', 'Close Group');
       }
 
       ctxSwatchesEl.innerHTML = '';
@@ -1456,7 +1746,7 @@
         btn.className = 'ctx-swatch' + (targetObj.colorId === color.id ? ' selected' : '');
         btn.style.background = color.hex;
         btn.title = color.label;
-        btn.setAttribute('aria-label', `设为${color.label}`);
+        btn.setAttribute('aria-label', t(`设为${color.zh}`, `Set color ${color.en}`));
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           if (kind === 'tab') {
@@ -1631,6 +1921,11 @@
       newTab: () => createNewTab(),
       clear: clearActiveTerminal,
       fit: () => fitActive(),
+      activateTab: (id) => {
+        if (tabs.some(t => t.id === id)) {
+          activateTab(id);
+        }
+      },
       destroyAll: () => {
         for (const t of tabs) {
           if (t.ws && t.ws.readyState === WebSocket.OPEN) {
@@ -1726,6 +2021,11 @@
     }
 
     restoreOrInit();
+    if (window.notchTerminal) {
+      window.notchTerminal.setLanguage = applyLanguage;
+    } else {
+      window.notchTerminal = { setLanguage: applyLanguage };
+    }
   </script>
 </body>
 </html>

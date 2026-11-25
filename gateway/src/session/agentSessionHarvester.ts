@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { t } from '../i18n.js';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
@@ -179,7 +180,7 @@ export function isPathMatching(sessionCwd: string, targetWorkspace?: string | nu
   return false;
 }
 
-function cleanTitle(raw?: string | null, fallback = '新对话'): string {
+function cleanTitle(raw?: string | null, fallback = t('新对话', 'New Chat')): string {
   if (!raw) return fallback;
   const firstLine = raw
     .split(/\r?\n/)
@@ -374,7 +375,7 @@ function harvestCodexSessions(targetWorkspace?: string, limit = 50): ProviderHar
       const safeRowTitle =
         row.title && !isInjectedSystemMessage(row.title) ? row.title : undefined;
       const rawTitle = row.name || safeRowTitle || safeFirstUser || messages[0]?.content;
-      const title = cleanTitle(rawTitle, 'Codex 对话');
+      const title = cleanTitle(rawTitle, t('Codex 对话', 'Codex Chat'));
       const createdAt = (row.created_at || row.updated_at || Math.floor(Date.now() / 1000)) * 1000;
       const updatedAt = (row.updated_at || row.created_at || Math.floor(Date.now() / 1000)) * 1000;
 
@@ -564,7 +565,7 @@ function harvestClaudeSessionFile(
     }
 
     const rawTitle = customTitle || summaryTitle || messages[0]?.content;
-    const title = cleanTitle(rawTitle, 'Claude Code 对话');
+    const title = cleanTitle(rawTitle, t('Claude Code 对话', 'Claude Code Chat'));
     const updatedAt = stat.mtimeMs;
     const createdAt = stat.birthtimeMs || updatedAt;
 
@@ -761,7 +762,7 @@ function harvestOpenCodeSessions(targetWorkspace?: string, limit = 50): Provider
 
       const usableRowTitle =
         row.title && !/^New session\b/i.test(row.title.trim()) ? row.title : undefined;
-      const title = cleanTitle(usableRowTitle || msgs[0]?.content, 'OpenCode 对话');
+      const title = cleanTitle(usableRowTitle || msgs[0]?.content, t('OpenCode 对话', 'OpenCode Chat'));
       const createdAt = row.time_created || Date.now();
       const updatedAt = row.time_updated || createdAt;
 

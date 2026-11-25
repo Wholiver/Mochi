@@ -15,6 +15,7 @@ import type {
   CatalogOptionChoice,
 } from '../../../shared/protocol.js';
 import { normalizeProviderId } from './sessionOptionCatalog.js';
+import { t } from '../i18n.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -27,11 +28,11 @@ export interface DiscoveredSessionOptions {
 
 function effortChoices(values: string[]): CatalogOptionChoice[] {
   const labels: Record<string, string> = {
-    none: '无',
+    none: t('无', 'None'),
     minimal: 'Minimal',
     low: 'Low',
     medium: 'Medium',
-    med: '中',
+    med: t('中', 'Med'),
     high: 'High',
     xhigh: 'Extra high',
     max: 'Max',
@@ -263,11 +264,11 @@ function buildCodexApprovalModes(helpText: string, hasAppServer: boolean): Agent
   };
 
   const descriptions: Record<string, string> = {
-    'read-only': '仅限只读；修改文件、执行命令和联网前均请求批准',
-    'workspace-write': '编辑外部文件和使用互联网时始终询问',
-    auto: '仅对检测到的风险操作请求批准',
-    'danger-full-access': '可不受限制地访问互联网和你电脑上的任何文件',
-    __cli_default__: '使用 config.toml 中定义的权限',
+    'read-only': t('仅限只读；修改文件、执行命令和联网前均请求批准', 'Read-only; asks before editing files, running commands, or network access'),
+    'workspace-write': t('编辑外部文件和使用互联网时始终询问', 'Asks before editing outside workspace or using network'),
+    auto: t('仅对检测到的风险操作请求批准', 'Only asks for approval on detected risky operations'),
+    'danger-full-access': t('可不受限制地访问互联网和你电脑上的任何文件', 'Unrestricted access to network and any files on your computer'),
+    __cli_default__: t('使用 config.toml 中定义的权限', 'Uses permissions defined in config.toml'),
   };
 
   return orderedIds.map((v) => ({
@@ -348,8 +349,8 @@ async function probeCodexCollaborationModes(binaryPath: string): Promise<AgentMo
               return 0;
             });
             const modeDescriptions: Record<string, string> = {
-              default: '正常协作模式，可直接读写文件并执行命令',
-              plan: '只读规划模式，先制定执行计划再动手修改',
+              default: t('正常协作模式，可直接读写文件并执行命令', 'Normal collaboration mode; can read/write files and run commands'),
+              plan: t('只读规划模式，先制定执行计划再动手修改', 'Read-only planning mode; creates a plan before making edits'),
             };
             const defaultId = rawModes.some((m) => m.id === 'default')
               ? 'default'
@@ -406,13 +407,13 @@ async function discoverCodex(binaryPath: string): Promise<DiscoveredSessionOptio
             {
               id: 'default',
               label: 'Default',
-              description: '正常协作模式，可直接读写文件并执行命令',
+              description: t('正常协作模式，可直接读写文件并执行命令', 'Normal collaboration mode; can read/write files and run commands'),
               isDefault: true,
             },
             {
               id: 'plan',
               label: 'Plan',
-              description: '只读规划模式，先制定执行计划再动手修改',
+              description: t('只读规划模式，先制定执行计划再动手修改', 'Read-only planning mode; creates a plan before making edits'),
               isDefault: false,
             },
           ]
@@ -516,13 +517,13 @@ function parsePermissionModesFromClaudeHelp(
         {
           id: 'default',
           label: 'Default',
-          description: '正常执行模式，按所选权限等级运行',
+          description: t('正常执行模式，按所选权限等级运行', 'Normal execution mode using the selected permission level'),
           isDefault: defaultMode !== 'plan',
         },
         {
           id: 'plan',
           label: 'Plan',
-          description: '只读规划模式，执行修改前先输出计划方案',
+          description: t('只读规划模式，执行修改前先输出计划方案', 'Read-only planning mode; outputs a plan before editing'),
           isDefault: defaultMode === 'plan',
         },
       ]
@@ -561,12 +562,12 @@ function parsePermissionModesFromClaudeHelp(
     dontAsk: 'Dont Ask',
   };
   const claudeApprovalDescriptions: Record<string, string> = {
-    manual: '修改文件或执行命令前每次请求批准',
-    default: '修改文件或执行命令前每次请求批准',
-    acceptEdits: '自动接受工作区文件编辑，执行命令等仍请求批准',
-    auto: '仅对检测到的风险操作请求批准',
-    bypassPermissions: '跳过常规权限提示直接执行（仍保留安全规则拦截）',
-    dontAsk: '未预先允许的工具自动拒绝（非交互模式）',
+    manual: t('修改文件或执行命令前每次请求批准', 'Ask for approval before editing files or running commands'),
+    default: t('修改文件或执行命令前每次请求批准', 'Ask for approval before editing files or running commands'),
+    acceptEdits: t('自动接受工作区文件编辑，执行命令等仍请求批准', 'Auto-accept workspace file edits; still ask before running commands'),
+    auto: t('仅对检测到的风险操作请求批准', 'Only ask for approval on detected risky operations'),
+    bypassPermissions: t('跳过常规权限提示直接执行（仍保留安全规则拦截）', 'Bypass normal permission prompts (security guardrails still apply)'),
+    dontAsk: t('未预先允许的工具自动拒绝（非交互模式）', 'Auto-deny unallowlisted tools (non-interactive)'),
   };
 
   const approvalModes: AgentModeOption[] = [
@@ -581,7 +582,7 @@ function parsePermissionModesFromClaudeHelp(
           {
             id: '__cli_default__',
             label: 'Default (settings.json)',
-            description: '使用 ~/.claude/settings.json 中定义的权限',
+            description: t('使用 ~/.claude/settings.json 中定义的权限', 'Uses permissions defined in ~/.claude/settings.json'),
             isDefault: defaultApprovalMode === '__cli_default__',
           },
         ]
@@ -730,7 +731,7 @@ async function discoverClaude(binaryPath: string): Promise<DiscoveredSessionOpti
         models: [
           {
             id: '__cli_default__',
-            label: 'CLI 默认',
+            label: t('CLI 默认', 'CLI Default'),
             isDefault: true,
             options: [effortOption],
           },
@@ -917,8 +918,8 @@ async function discoverOpenCode(binaryPath: string): Promise<DiscoveredSessionOp
 
   const helpText = `${help.stdout}\n${help.stderr}`;
   const modeDescriptions: Record<string, string> = {
-    build: '默认代理，按当前权限规则执行工具与修改',
-    plan: '只读规划模式，禁用文件编辑工具',
+    build: t('默认代理，按当前权限规则执行工具与修改', 'Default agent; runs tools and edits per current permission rules'),
+    plan: t('只读规划模式，禁用文件编辑工具', 'Read-only planning mode; file editing tools disabled'),
   };
   const modes: AgentModeOption[] =
     probedModes.length > 0
@@ -939,13 +940,13 @@ async function discoverOpenCode(binaryPath: string): Promise<DiscoveredSessionOp
         {
           id: '__cli_default__',
           label: 'Custom (opencode.json)',
-          description: '使用 opencode.json 中定义的权限（默认）',
+          description: t('使用 opencode.json 中定义的权限（默认）', 'Uses permissions defined in opencode.json (default)'),
           isDefault: true,
         },
         {
           id: 'autoApprove',
           label: 'Full Access',
-          description: '自动批准未显式拒绝的权限请求（--auto）',
+          description: t('自动批准未显式拒绝的权限请求（--auto）', 'Auto-approve non-denied permission requests (--auto)'),
           isDefault: false,
         },
       ]
@@ -1040,13 +1041,13 @@ async function discoverPi(binaryPath: string): Promise<DiscoveredSessionOptions>
         {
           id: '__cli_default__',
           label: 'Default',
-          description: '按 Pi 默认权限配置运行',
+          description: t('按 Pi 默认权限配置运行', 'Runs with Pi default permission config'),
           isDefault: true,
         },
         {
           id: 'autoApprove',
           label: 'Trust Project (--approve)',
-          description: '自动信任项目本地文件与扩展（--approve）',
+          description: t('自动信任项目本地文件与扩展（--approve）', 'Auto-trust local project files and extensions (--approve)'),
           isDefault: false,
         },
       ]
@@ -1209,9 +1210,9 @@ function parseCursorModesFromHelp(helpText: string): {
   approvalModes: AgentModeOption[];
 } {
   const modeDescriptions: Record<string, string> = {
-    agent: '默认代理模式，可执行代码编辑与命令',
-    plan: '只读规划模式，先制定方案再实施',
-    ask: '只读问答模式，仅读取与分析代码',
+    agent: t('默认代理模式，可执行代码编辑与命令', 'Default agent mode; can edit code and run commands'),
+    plan: t('只读规划模式，先制定方案再实施', 'Read-only planning mode; plan before implementing'),
+    ask: t('只读问答模式，仅读取与分析代码', 'Read-only Q&A mode; read and analyze code only'),
   };
   const modes: AgentModeOption[] = [];
   const modeMatch = helpText.match(/--mode\s+<[^>]+>[\s\S]{0,250}?(?:\(choices:\s*([^)]+)\)|\[possible values:\s*([^\]]+)\])/i);
@@ -1245,13 +1246,13 @@ function parseCursorModesFromHelp(helpText: string): {
           {
             id: 'default',
             label: 'Manual',
-            description: '修改或执行命令前请求确认',
+            description: t('修改或执行命令前请求确认', 'Ask confirmation before editing or running commands'),
             isDefault: true,
           },
           {
             id: 'force',
             label: 'Full Access',
-            description: '自动批准命令与文件修改（--force）',
+            description: t('自动批准命令与文件修改（--force）', 'Auto-approve commands and file edits (--force)'),
             isDefault: false,
           },
         ]
@@ -1333,8 +1334,8 @@ async function discoverAntigravity(binaryPath: string): Promise<DiscoveredSessio
   ]);
 
   const modeDescriptions: Record<string, string> = {
-    default: '正常执行模式，按所选权限等级运行',
-    plan: '只读规划模式，先制定方案再实施（--mode plan）',
+    default: t('正常执行模式，按所选权限等级运行', 'Normal execution mode using the selected permission level'),
+    plan: t('只读规划模式，先制定方案再实施（--mode plan）', 'Read-only planning mode; plan before implementing (--mode plan)'),
   };
 
   // Collaboration modes: prefer live ACP modes if they include default/plan, else standard default + plan
@@ -1366,31 +1367,31 @@ async function discoverAntigravity(binaryPath: string): Promise<DiscoveredSessio
     {
       id: '__cli_default__',
       label: 'Custom (settings.json)',
-      description: '使用 ~/.gemini/antigravity-cli/settings.json 中定义的权限（默认）',
+      description: t('使用 ~/.gemini/antigravity-cli/settings.json 中定义的权限（默认）', 'Uses permissions defined in ~/.gemini/antigravity-cli/settings.json (default)'),
       isDefault: true,
     },
     {
       id: 'default',
       label: 'Manual',
-      description: '修改文件或执行命令前请求批准',
+      description: t('修改文件或执行命令前请求批准', 'Ask for approval before editing files or running commands'),
       isDefault: false,
     },
     {
       id: 'accept-edits',
       label: 'Accept Edits',
-      description: '自动批准文件编辑，执行命令等仍请求批准',
+      description: t('自动批准文件编辑，执行命令等仍请求批准', 'Auto-approve file edits; still ask before running commands'),
       isDefault: false,
     },
     {
       id: 'auto',
       label: 'Auto',
-      description: '自动批准文件编辑与常规命令，高风险操作仍请求确认',
+      description: t('自动批准文件编辑与常规命令，高风险操作仍请求确认', 'Auto-approve file edits and normal commands; ask for high-risk actions'),
       isDefault: false,
     },
     {
       id: 'yolo',
       label: 'Full Access',
-      description: '自动批准所有操作，不再弹窗确认',
+      description: t('自动批准所有操作，不再弹窗确认', 'Auto-approve all actions without prompting'),
       isDefault: false,
     },
   ];
@@ -1464,9 +1465,9 @@ function parseAiderModesFromHelp(helpText: string): {
   }
 
   const aiderModeDescriptions: Record<string, string> = {
-    code: '正常编码模式，可直接修改工作区文件',
-    architect: '架构规划模式，先讨论架构与改动方案',
-    ask: '只读问答模式，仅分析与回答问题',
+    code: t('正常编码模式，可直接修改工作区文件', 'Normal coding mode; can edit workspace files directly'),
+    architect: t('架构规划模式，先讨论架构与改动方案', 'Architect planning mode; discuss architecture and changes first'),
+    ask: t('只读问答模式，仅分析与回答问题', 'Read-only Q&A mode; analyze and answer questions only'),
   };
   const modes: AgentModeOption[] = modeValues.map((v, idx) => ({
     id: v,
@@ -1481,13 +1482,13 @@ function parseAiderModesFromHelp(helpText: string): {
           {
             id: 'default',
             label: 'Manual',
-            description: '应用修改或执行命令前请求确认',
+            description: t('应用修改或执行命令前请求确认', 'Ask confirmation before applying edits or running commands'),
             isDefault: true,
           },
           {
             id: 'yes-always',
             label: 'Full Access',
-            description: '对所有确认提示自动回答 Yes（--yes-always）',
+            description: t('对所有确认提示自动回答 Yes（--yes-always）', 'Automatically answer Yes to all prompts (--yes-always)'),
             isDefault: false,
           },
         ]

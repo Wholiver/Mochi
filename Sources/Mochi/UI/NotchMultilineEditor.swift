@@ -10,10 +10,16 @@ public struct NotchMultilineEditor: NSViewRepresentable {
     var fontSize: CGFloat = 13
     var isFocused: FocusState<Bool>.Binding
     var placeholder: String = ""
+    var isSlashMenuOpen: Bool = false
     var onSubmit: () -> Void
     var onLineCountChanged: ((Int) -> Void)? = nil
+    /// Beautiful UI–style layout: content height in px, wide (controls on own row), line count.
+    var onLayoutChanged: ((_ height: CGFloat, _ wide: Bool, _ lineCount: Int) -> Void)? = nil
     var onAttachFile: (() -> Void)? = nil
+    var onSlashQueryChanged: ((String?) -> Void)? = nil
+    var onSlashKey: ((String) -> Void)? = nil
 
+    /// Prefer the explicitly packaged `Resources/opencode-ui` copy over a possibly-stale SPM flatten.
     private static var cachedHTML: String?
 
     public init(
@@ -22,18 +28,26 @@ public struct NotchMultilineEditor: NSViewRepresentable {
         fontSize: CGFloat = 13,
         isFocused: FocusState<Bool>.Binding,
         placeholder: String = "",
+        isSlashMenuOpen: Bool = false,
         onSubmit: @escaping () -> Void,
         onLineCountChanged: ((Int) -> Void)? = nil,
-        onAttachFile: (() -> Void)? = nil
+        onLayoutChanged: ((_ height: CGFloat, _ wide: Bool, _ lineCount: Int) -> Void)? = nil,
+        onAttachFile: (() -> Void)? = nil,
+        onSlashQueryChanged: ((String?) -> Void)? = nil,
+        onSlashKey: ((String) -> Void)? = nil
     ) {
         self._text = text
         self._attachedFiles = attachedFiles
         self.fontSize = fontSize
         self.isFocused = isFocused
         self.placeholder = placeholder
+        self.isSlashMenuOpen = isSlashMenuOpen
         self.onSubmit = onSubmit
         self.onLineCountChanged = onLineCountChanged
+        self.onLayoutChanged = onLayoutChanged
         self.onAttachFile = onAttachFile
+        self.onSlashQueryChanged = onSlashQueryChanged
+        self.onSlashKey = onSlashKey
     }
 
     public func makeCoordinator() -> Coordinator {
@@ -55,7 +69,8 @@ public struct NotchMultilineEditor: NSViewRepresentable {
         }
 
         context.coordinator.webView = webView
-        webView.loadHTMLString(Self.loadHTML(), baseURL: nil)
+        // baseURL must point at opencode-ui so relative assets (autosize.min.js) resolve.
+        webView.loadHTMLString(Self.loadHTML(), baseURL: Self.htmlBaseURL())
         return webView
     }
 
@@ -68,6 +83,7 @@ public struct NotchMultilineEditor: NSViewRepresentable {
         }
 
         guard context.coordinator.isLoaded else { return }
+        context.coordinator.syncSlashMenuOpen(isSlashMenuOpen)
         if context.coordinator.isInternalUpdate { return }
 
         context.coordinator.syncFromSwift(
@@ -89,12 +105,28 @@ public struct NotchMultilineEditor: NSViewRepresentable {
 
     // MARK: - HTML
 
+    static func htmlBaseURL() -> URL? {
+        let candidates: [URL?] = [
+            Bundle.main.url(forResource: "prompt-input", withExtension: "html", subdirectory: "opencode-ui"),
+            Bundle.module.url(forResource: "prompt-input", withExtension: "html", subdirectory: "opencode-ui"),
+            Bundle.module.url(forResource: "prompt-input", withExtension: "html"),
+            URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+                .appendingPathComponent("Sources/Mochi/Resources/opencode-ui/prompt-input.html")
+        ]
+        for candidate in candidates {
+            if let url = candidate { return url.deletingLastPathComponent() }
+        }
+        return nil
+    }
+
     static func loadHTML() -> String {
         if let cached = cachedHTML { return cached }
 
+        // Bundle.main `opencode-ui/` is copied fresh by package-app.sh — prefer it over SPM flatten.
         let candidates: [URL?] = [
-            Bundle.module.url(forResource: "prompt-input", withExtension: "html", subdirectory: "opencode-ui"),
             Bundle.main.url(forResource: "prompt-input", withExtension: "html", subdirectory: "opencode-ui"),
+            Bundle.module.url(forResource: "prompt-input", withExtension: "html", subdirectory: "opencode-ui"),
+            Bundle.module.url(forResource: "prompt-input", withExtension: "html"),
             URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
                 .appendingPathComponent("Sources/Mochi/Resources/opencode-ui/prompt-input.html")
         ]
@@ -110,7 +142,7 @@ public struct NotchMultilineEditor: NSViewRepresentable {
         assertionFailure("prompt-input.html missing from bundle Resources/opencode-ui")
         let stub = """
         <!DOCTYPE html><html><body style="background:transparent;color:#fff;font:13px -apple-system">
-        prompt-input.html 未找到
+        prompt-input.html \(L10n.t("未找到", "not found"))
         </body></html>
         """
         cachedHTML = stub
@@ -135,8 +167,12 @@ public struct NotchMultilineEditor: NSViewRepresentable {
         var isInternalUpdate = false
         var lastSyncedText = ""
         var lastSyncedFiles: [String] = []
+        var lastSyncedSlashTokens: [String] = []
         var lastSyncedPlaceholder = ""
+        var lastSyncedSlashOpen: Bool?
         private var pillObserver: NSObjectProtocol?
+        private var slashObserver: NSObjectProtocol?
+        private var languageObserver: NSObjectProtocol?
 
         init(_ parent: NotchMultilineEditor) {
             self.parent = parent
@@ -158,11 +194,41 @@ public struct NotchMultilineEditor: NSViewRepresentable {
                     src: payload["src"] as? String
                 )
             }
+
+            slashObserver = NotificationCenter.default.addObserver(
+                forName: NSNotification.Name("NotchAcceptSlashItem"),
+                object: nil,
+                queue: .main
+            ) { [weak self] note in
+                if let payload = note.object as? [String: String] {
+                    self?.acceptSlashItem(payload)
+                } else if let insertText = note.object as? String {
+                    self?.acceptSlashItem(["insertText": insertText])
+                }
+            }
+
+            languageObserver = NotificationCenter.default.addObserver(
+                forName: .mochiLanguageDidChange,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.isLoaded, let webView = self.webView else { return }
+                    let lang = L10n.shortCode
+                    webView.evaluateJavaScript("window.notchSetLanguage && window.notchSetLanguage('\(lang)')")
+                }
+            }
         }
 
         deinit {
             if let pillObserver {
                 NotificationCenter.default.removeObserver(pillObserver)
+            }
+            if let slashObserver {
+                NotificationCenter.default.removeObserver(slashObserver)
+            }
+            if let languageObserver {
+                NotificationCenter.default.removeObserver(languageObserver)
             }
         }
 
@@ -195,11 +261,12 @@ public struct NotchMultilineEditor: NSViewRepresentable {
             }
 
             let filePaths = files.map(\.path)
-            let shouldClear = text.isEmpty && files.isEmpty
+            let shouldClear = text.isEmpty && files.isEmpty && AgentState.shared.attachedSlashTokens.isEmpty
             if shouldClear {
-                if lastSyncedText != "" || !lastSyncedFiles.isEmpty {
+                if lastSyncedText != "" || !lastSyncedFiles.isEmpty || !lastSyncedSlashTokens.isEmpty {
                     lastSyncedText = ""
                     lastSyncedFiles = []
+                    lastSyncedSlashTokens = []
                     webView.evaluateJavaScript("window.notchClear && window.notchClear()")
                 }
             } else {
@@ -217,6 +284,19 @@ public struct NotchMultilineEditor: NSViewRepresentable {
             if focused, !isWebViewFirstResponder(webView) {
                 webView.evaluateJavaScript("window.notchFocus && window.notchFocus()")
             }
+        }
+
+        func syncSlashMenuOpen(_ open: Bool) {
+            guard lastSyncedSlashOpen != open, let webView else { return }
+            lastSyncedSlashOpen = open
+            webView.evaluateJavaScript("window.notchSetSlashMenuOpen && window.notchSetSlashMenuOpen(\(open ? "true" : "false"))")
+        }
+
+        func acceptSlashItem(_ payload: [String: String]) {
+            guard let webView,
+                  let data = try? JSONSerialization.data(withJSONObject: payload),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            webView.evaluateJavaScript("window.notchAcceptSlashItem && window.notchAcceptSlashItem(\(json))")
         }
 
         private func isWebViewFirstResponder(_ webView: WKWebView) -> Bool {
@@ -251,7 +331,10 @@ public struct NotchMultilineEditor: NSViewRepresentable {
             case "lineCount":
                 if let count = body["count"] as? Int {
                     parent.onLineCountChanged?(count)
+                    parent.onLayoutChanged?(CGFloat(count) * 20, count > 1, count)
                 }
+            case "layout":
+                applyLayout(body)
             case "focus":
                 if let focused = body["focused"] as? Bool {
                     if AgentState.shared.isEditorFocused != focused {
@@ -270,6 +353,13 @@ public struct NotchMultilineEditor: NSViewRepresentable {
                 }
             case "imagePaste":
                 handleImagePaste(body)
+            case "slashQuery":
+                let query = body["query"] as? String
+                parent.onSlashQueryChanged?(query)
+            case "slashKey":
+                if let key = body["key"] as? String {
+                    parent.onSlashKey?(key)
+                }
             default:
                 break
             }
@@ -278,11 +368,13 @@ public struct NotchMultilineEditor: NSViewRepresentable {
         private func applyEditorState(_ body: [String: Any], submit: Bool) {
             let text = (body["text"] as? String) ?? ""
             let rawFiles = (body["files"] as? [String]) ?? []
+            let slashTokens = (body["slashTokens"] as? [String]) ?? []
             let files = Self.urls(from: rawFiles)
 
             isInternalUpdate = true
             lastSyncedText = text
             lastSyncedFiles = rawFiles
+            lastSyncedSlashTokens = slashTokens
 
             if parent.text != text {
                 parent.text = text
@@ -290,8 +382,15 @@ public struct NotchMultilineEditor: NSViewRepresentable {
             if parent.attachedFiles != files {
                 parent.attachedFiles = files
             }
-            if let count = body["lineCount"] as? Int {
-                parent.onLineCountChanged?(count)
+            if AgentState.shared.attachedSlashTokens != slashTokens {
+                AgentState.shared.attachedSlashTokens = slashTokens
+            }
+            applyLayout(body)
+            if !submit {
+                let query = body["slashQuery"] as? String
+                parent.onSlashQueryChanged?(query)
+            } else {
+                parent.onSlashQueryChanged?(nil)
             }
 
             if submit {
@@ -301,6 +400,25 @@ public struct NotchMultilineEditor: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 self?.isInternalUpdate = false
             }
+        }
+
+        private func applyLayout(_ body: [String: Any]) {
+            let height: CGFloat = {
+                if let n = body["height"] as? Double { return CGFloat(n) }
+                if let n = body["height"] as? Int { return CGFloat(n) }
+                if let count = body["lineCount"] as? Int { return CGFloat(max(1, count)) * 20 }
+                if let count = body["count"] as? Int { return CGFloat(max(1, count)) * 20 }
+                return 26
+            }()
+            let wide = (body["wide"] as? Bool)
+                ?? ((body["lineCount"] as? Int).map { $0 > 1 })
+                ?? ((body["count"] as? Int).map { $0 > 1 })
+                ?? false
+            let count = (body["count"] as? Int)
+                ?? (body["lineCount"] as? Int)
+                ?? max(1, Int(round(height / 20)))
+            parent.onLayoutChanged?(height, wide, count)
+            parent.onLineCountChanged?(count)
         }
 
         private func handleImagePaste(_ body: [String: Any]) {
@@ -321,17 +439,19 @@ public struct NotchMultilineEditor: NSViewRepresentable {
 
         public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             isLoaded = true
-            // Reset lastSynced* so initial Swift binding values (text, files, placeholder)
-            // are pushed into the freshly loaded WKWebView.
             lastSyncedText = ""
             lastSyncedFiles = []
+            lastSyncedSlashTokens = []
             lastSyncedPlaceholder = ""
+            lastSyncedSlashOpen = nil
             syncFromSwift(
                 text: parent.text,
                 files: parent.attachedFiles,
                 placeholder: parent.placeholder,
                 focused: parent.isFocused.wrappedValue
             )
+            syncSlashMenuOpen(parent.isSlashMenuOpen)
+            webView.evaluateJavaScript("window.notchSetLanguage && window.notchSetLanguage('\(L10n.shortCode)')")
         }
 
         func insertPill(type: String, name: String? = nil, path: String? = nil, src: String? = nil) {
@@ -370,6 +490,27 @@ final class PromptWKWebView: WKWebView {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if let responder = window?.firstResponder as? NSView,
+           responder === self || responder.isDescendant(of: self) {
+            if (flags == .command || flags == .control) && chars == "z" {
+                evaluateJavaScript("window.notchUndo && window.notchUndo()")
+                return true
+            }
+            if (flags == [.command, .shift] || flags == [.control, .shift]) && chars == "z" {
+                evaluateJavaScript("window.notchRedo && window.notchRedo()")
+                return true
+            }
+            if (flags == .command || flags == .control) && chars == "y" {
+                evaluateJavaScript("window.notchRedo && window.notchRedo()")
+                return true
+            }
+        }
+        return super.performKeyEquivalent(with: event)
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

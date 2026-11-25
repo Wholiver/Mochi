@@ -42,6 +42,13 @@ import {
   setRuntimeSessionOptionCatalog,
 } from './discovery/sessionOptionCatalog.js';
 import { discoverSessionOptions } from './discovery/sessionOptionDiscovery.js';
+import { discoverSlashCatalog } from './discovery/slashCatalog.js';
+import {
+  getExtensionCatalog,
+  installExtension,
+  uninstallExtension,
+} from './discovery/extensionInstaller.js';
+import { normalizeLang, runWithLang, t } from './i18n.js';
 
 const PORT = parseInt(process.env.PORT || '4096', 10);
 const HOST = '127.0.0.1';
@@ -49,6 +56,10 @@ const HOST = '127.0.0.1';
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
+app.use((req, _res, next) => {
+  const lang = normalizeLang(req.headers['x-mochi-lang'] ?? req.query?.lang);
+  runWithLang(lang, next);
+});
 
 
 
@@ -298,7 +309,7 @@ app.post('/api/account/test-provider', async (req: Request, res: Response) => {
     });
     res.json(result);
   } catch (err: any) {
-    res.status(500).json({ ok: false, message: err?.message || '测试连接失败' });
+    res.status(500).json({ ok: false, message: err?.message || t('测试连接失败', 'Connection test failed') });
   }
 });
 
@@ -333,9 +344,9 @@ app.post('/api/test-provider', async (req: Request, res: Response) => {
   if (matched && matched.isAvailable) {
     res.json({ ok: true, version: matched.version, binaryPath: profile?.command || matched.binaryPath });
   } else if (matched) {
-    res.json({ ok: false, error: `${matched.name} 已发现但未就绪: ${matched.binaryPath}` });
+    res.json({ ok: false, error: t(`${matched.name} 已发现但未就绪: ${matched.binaryPath}`, `${matched.name} was found but is not ready: ${matched.binaryPath}`) });
   } else {
-    res.json({ ok: false, error: `未在本机 PATH 或常用路径检测到 ${providerId} CLI` });
+    res.json({ ok: false, error: t(`未在本机 PATH 或常用路径检测到 ${providerId} CLI`, `${providerId} CLI not found in PATH or common locations`) });
   }
 });
 
@@ -348,6 +359,101 @@ app.post('/api/session-options', async (req: Request, res: Response) => {
   }
   const result = await sessionManager.applySessionOptions(body.sessionId, body.sessionOptions);
   res.json(result);
+});
+
+// 2d. Slash Command / Skill / Plugin / MCP Catalog (per agent platform)
+app.get('/api/slash-catalog', (req: Request, res: Response) => {
+  try {
+    const rawAgentId = String(req.query.agentId || 'claude-code').trim();
+    const cwd = typeof req.query.cwd === 'string' ? req.query.cwd : undefined;
+    const profiles = sessionManager.getAgentProfiles();
+    const matchedProfile = profiles.find(
+      (p) => p.id === rawAgentId || p.id.toLowerCase() === rawAgentId.toLowerCase()
+    );
+    const baseAgentId = matchedProfile ? matchedProfile.baseAgentId : rawAgentId;
+    const catalog = discoverSlashCatalog(baseAgentId, cwd);
+    res.json(catalog);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to discover slash catalog' });
+  }
+});
+
+// 2e. Extension (Skill / Plugin / MCP) Catalog & Installer (per agent platform)
+app.get('/api/extensions/catalog', async (req: Request, res: Response) => {
+  try {
+    const rawAgentId = String(req.query.agentId || 'claude-code').trim();
+    const cwd = typeof req.query.cwd === 'string' ? req.query.cwd : undefined;
+    const query = typeof req.query.q === 'string' ? req.query.q : undefined;
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : undefined;
+    const skillPage =
+      typeof req.query.skillPage === 'string' && !isNaN(Number(req.query.skillPage))
+        ? Number(req.query.skillPage)
+        : undefined;
+    const pluginPage =
+      typeof req.query.pluginPage === 'string' && !isNaN(Number(req.query.pluginPage))
+        ? Number(req.query.pluginPage)
+        : undefined;
+    const rawCategory = typeof req.query.category === 'string' ? req.query.category : 'all';
+    const category =
+      rawCategory === 'skill' || rawCategory === 'plugin' || rawCategory === 'mcp'
+        ? rawCategory
+        : 'all';
+    const profiles = sessionManager.getAgentProfiles();
+    const matchedProfile = profiles.find(
+      (p) => p.id === rawAgentId || p.id.toLowerCase() === rawAgentId.toLowerCase()
+    );
+    const baseAgentId = matchedProfile ? matchedProfile.baseAgentId : rawAgentId;
+    const result = await getExtensionCatalog({
+      agentId: baseAgentId,
+      cwd,
+      query,
+      category,
+      cursor,
+      skillPage,
+      pluginPage,
+    });
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to load extension catalog' });
+  }
+});
+
+app.post('/api/extensions/install', async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const rawAgentId = String(body.agentId || 'claude-code').trim();
+    const profiles = sessionManager.getAgentProfiles();
+    const matchedProfile = profiles.find(
+      (p) => p.id === rawAgentId || p.id.toLowerCase() === rawAgentId.toLowerCase()
+    );
+    const baseAgentId = matchedProfile ? matchedProfile.baseAgentId : rawAgentId;
+    const result = await installExtension({
+      ...body,
+      agentId: baseAgentId,
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, message: err?.message || 'Failed to install extension' });
+  }
+});
+
+app.post('/api/extensions/uninstall', async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const rawAgentId = String(body.agentId || 'claude-code').trim();
+    const profiles = sessionManager.getAgentProfiles();
+    const matchedProfile = profiles.find(
+      (p) => p.id === rawAgentId || p.id.toLowerCase() === rawAgentId.toLowerCase()
+    );
+    const baseAgentId = matchedProfile ? matchedProfile.baseAgentId : rawAgentId;
+    const result = await uninstallExtension({
+      ...body,
+      agentId: baseAgentId,
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, message: err?.message || 'Failed to uninstall extension' });
+  }
 });
 
 // 3. Telemetry Heatmap

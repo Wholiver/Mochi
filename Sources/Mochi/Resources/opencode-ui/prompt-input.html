@@ -7,15 +7,11 @@
     :root {
       --text-strong: #EDEDED;
       --text-weak: #707070;
-      --syntax-property: #fab283;
       --syntax-type: #fcd53a;
       --syntax-string: #00ceb9;
-      --bg-pill: rgba(255, 255, 255, 0.08);
-      --border-pill: rgba(255, 255, 255, 0.14);
-      --bg-pill-hover: rgba(255, 255, 255, 0.14);
-      --border-pill-hover: rgba(255, 255, 255, 0.24);
-      --font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      --line-height: 20px;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -25,12 +21,10 @@
       color: var(--text-strong);
       font-family: var(--font-family);
       font-size: 13px;
-      line-height: 19px;
+      line-height: var(--line-height);
       width: 100%;
       height: 100%;
       overflow: hidden;
-      user-select: text;
-      -webkit-user-select: text;
     }
 
     #container {
@@ -38,14 +32,36 @@
       width: 100%;
       height: 100%;
       display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      gap: 4px;
+    }
+
+    #pills {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 5px;
+      max-height: 52px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    #pills.has-pills { display: flex; }
+
+    .editor-row {
+      display: flex;
       align-items: flex-start;
+      width: 100%;
+      flex: 0 0 auto;
     }
 
     .shell-prefix {
       display: none;
       align-items: center;
       justify-content: center;
-      height: 20px;
+      height: var(--line-height);
       padding: 0 6px;
       margin-right: 6px;
       margin-top: 2px;
@@ -57,87 +73,114 @@
       font-size: 11px;
       font-weight: 700;
       user-select: none;
-      -webkit-user-select: none;
       flex-shrink: 0;
     }
 
     body.mode-shell .shell-prefix { display: inline-flex; }
     body.mode-shell #editor {
       font-family: var(--font-mono);
+    }
+    body.mode-shell #highlight {
+      font-family: var(--font-mono);
       color: var(--syntax-string);
     }
 
-    #editor {
+    .editor-stack {
+      position: relative;
+      flex: 1;
+      min-width: 0;
       width: 100%;
-      min-height: 20px;
-      height: 100%;
-      max-height: 100%;
-      outline: none;
+    }
+
+    /* Mirror layer behind textarea — colors /skill and @mcp tokens yellow. */
+    #highlight {
+      position: absolute;
+      inset: 0;
+      padding: 2.5px 0 3.5px 2px;
+      margin: 0;
       border: none;
       background: transparent;
       color: var(--text-strong);
-      line-height: 20px;
+      font: inherit;
+      font-size: 13px;
+      line-height: var(--line-height);
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow: hidden;
+      pointer-events: none;
+      box-sizing: border-box;
+    }
+
+    #highlight .token-slash,
+    #highlight .token-at {
+      /* Same as the old skill capsule text color */
+      color: #e5a95e;
+    }
+
+    #editor {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      /* Height is owned by autosize (jackmoore/autosize). Do not set height:100%. */
+      min-height: var(--line-height);
+      max-height: calc(var(--line-height) * 6);
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+      /* Text is painted by #highlight; keep caret visible. */
+      color: transparent;
+      -webkit-text-fill-color: transparent;
+      font: inherit;
+      line-height: var(--line-height);
+      padding: 2.5px 0 3.5px 2px;
       white-space: pre-wrap;
       word-break: break-word;
       overflow-x: hidden;
       overflow-y: auto;
       overscroll-behavior: contain;
+      caret-color: #58a6ff;
       scrollbar-width: thin;
       scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
-      caret-color: #58a6ff;
-      padding: 3.5px 0 2.5px 0;
+      box-sizing: border-box;
+      /* Never animate height — fights caret and looks like a jump on Enter. */
+      transition: none;
     }
 
-    #editor::-webkit-scrollbar {
-      width: 6px;
+    /* Indent placeholder only — caret stays at content start, text doesn't sit under it. */
+    #editor::placeholder {
+      color: var(--text-weak);
+      -webkit-text-fill-color: var(--text-weak);
+      opacity: 1;
+      text-indent: 4px;
     }
-    #editor::-webkit-scrollbar-track {
-      background: transparent;
+
+    /* Invisible width probe — same algorithm as Beautiful UI / BoringUI PromptBar */
+    #measure {
+      position: absolute;
+      visibility: hidden;
+      pointer-events: none;
+      white-space: pre;
+      font: inherit;
+      font-size: 13px;
+      line-height: var(--line-height);
+      padding: 0;
+      margin: 0;
     }
+
+    #editor::-webkit-scrollbar { width: 6px; }
+    #editor::-webkit-scrollbar-track { background: transparent; }
     #editor::-webkit-scrollbar-thumb {
       background: rgba(255, 255, 255, 0.22);
       border-radius: 3px;
-    }
-    #editor::-webkit-scrollbar-thumb:hover {
-      background: rgba(255, 255, 255, 0.36);
-    }
-
-    #placeholder {
-      position: absolute;
-      top: 3.5px;
-      left: 1px;
-      right: 0;
-      color: var(--text-weak);
-      pointer-events: none;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      font-size: 13px;
-      line-height: 20px;
-    }
-
-    body.mode-shell #placeholder {
-      left: 28px;
-      font-family: var(--font-mono);
-    }
-
-    body.has-pills #editor {
-      padding: 0;
-      line-height: 26px;
-    }
-
-    body.has-pills #placeholder {
-      top: 0;
-      line-height: 26px;
     }
 
     .oc-pill {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      height: 26px;
-      padding: 0 7px 0 9px;
-      margin: 0 4px 0 0;
+      height: 22px;
+      padding: 0 7px 0 8px;
       background: rgba(255, 255, 255, 0.08);
       border: none;
       border-radius: 9999px;
@@ -146,17 +189,11 @@
       font-size: 11px;
       font-weight: 500;
       line-height: 1;
-      vertical-align: top;
-      cursor: default;
       user-select: none;
-      -webkit-user-select: none;
       white-space: nowrap;
-      transition: background 0.14s ease;
     }
 
-    .oc-pill:hover {
-      background: rgba(255, 255, 255, 0.14);
-    }
+    .oc-pill:hover { background: rgba(255, 255, 255, 0.14); }
 
     .oc-pill[data-type="agent"] {
       --pill-accent: #fcd53a;
@@ -180,12 +217,14 @@
     }
 
     .oc-pill-name {
-      max-width: 180px;
+      max-width: 160px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      letter-spacing: 0.01em;
     }
+
+    .oc-pill[data-type="file"] .oc-pill-name,
+    .oc-pill[data-type="image"] .oc-pill-name { max-width: 108px; }
 
     .oc-pill-remove {
       display: inline-flex;
@@ -201,7 +240,6 @@
       margin-left: 1px;
       padding: 0;
       flex-shrink: 0;
-      transition: background 0.12s ease, color 0.12s ease;
     }
 
     .oc-pill-remove:hover {
@@ -239,36 +277,63 @@
 </head>
 <body>
   <div id="container">
-    <div class="shell-prefix">$</div>
-    <div id="editor"
-         contenteditable="true"
-         role="textbox"
-         aria-multiline="true"
-         spellcheck="false"
-         autocapitalize="off"
-         autocomplete="off"></div>
-    <div id="placeholder">说说要我帮你做什么…</div>
+    <div id="pills"></div>
+    <!-- Beautiful UI PromptBar measure: unconstrained single-line width of draft -->
+    <span id="measure" aria-hidden="true"></span>
+    <div class="editor-row">
+      <div class="shell-prefix">$</div>
+      <div class="editor-stack">
+        <div id="highlight" aria-hidden="true"></div>
+        <textarea id="editor"
+                  rows="1"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  placeholder="说说要我帮你做什么…"></textarea>
+      </div>
+    </div>
     <div id="drag-overlay">
       <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
         <path d="M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"/>
       </svg>
-      <span>拖放文件到此处添加附件</span>
+      <span id="drag-overlay-text">拖放文件到此处添加附件</span>
     </div>
   </div>
 
+  <!-- jackmoore/autosize MIT — https://github.com/jackmoore/autosize (inlined for WKWebView loadHTMLString) -->
   <script>
+!function(e,t){"object"==typeof exports&&"undefined"!=typeof module?module.exports=t():"function"==typeof define&&define.amd?define(t):(e||self).autosize=t()}(this,function(){var e=new Map;function t(t){var o=e.get(t);o&&o.destroy()}function o(t){var o=e.get(t);o&&o.update()}var r=null;return"undefined"==typeof window?((r=function(e){return e}).destroy=function(e){return e},r.update=function(e){return e}):((r=function(t,o){return t&&Array.prototype.forEach.call(t.length?t:[t],function(t){return function(t){if(t&&t.nodeName&&"TEXTAREA"===t.nodeName&&!e.has(t)){var o,r=null,n=window.getComputedStyle(t),i=(o=t.value,function(){s({testForHeightReduction:""===o||!t.value.startsWith(o),restoreTextAlign:null}),o=t.value}),l=function(o){t.removeEventListener("autosize:destroy",l),t.removeEventListener("autosize:update",a),t.removeEventListener("input",i),window.removeEventListener("resize",a),Object.keys(o).forEach(function(e){return t.style[e]=o[e]}),e.delete(t)}.bind(t,{height:t.style.height,resize:t.style.resize,textAlign:t.style.textAlign,overflowY:t.style.overflowY,overflowX:t.style.overflowX,wordWrap:t.style.wordWrap});t.addEventListener("autosize:destroy",l),t.addEventListener("autosize:update",a),t.addEventListener("input",i),window.addEventListener("resize",a),t.style.overflowX="hidden",t.style.wordWrap="break-word",e.set(t,{destroy:l,update:a}),a()}function s(e){var o,i,l=e.restoreTextAlign,a=void 0===l?null:l,d=e.testForHeightReduction,u=void 0===d||d,f=n.overflowY;if(0!==t.scrollHeight&&("vertical"===n.resize?t.style.resize="none":"both"===n.resize&&(t.style.resize="horizontal"),u&&(o=function(e){for(var t=[];e&&e.parentNode&&e.parentNode instanceof Element;)e.parentNode.scrollTop&&t.push([e.parentNode,e.parentNode.scrollTop]),e=e.parentNode;return function(){return t.forEach(function(e){var t=e[0],o=e[1];t.style.scrollBehavior="auto",t.scrollTop=o,t.style.scrollBehavior=null})}}(t),t.style.height=""),i="content-box"===n.boxSizing?t.scrollHeight-(parseFloat(n.paddingTop)+parseFloat(n.paddingBottom)):t.scrollHeight+parseFloat(n.borderTopWidth)+parseFloat(n.borderBottomWidth),"none"!==n.maxHeight&&i>parseFloat(n.maxHeight)?("hidden"===n.overflowY&&(t.style.overflow="scroll"),i=parseFloat(n.maxHeight)):"hidden"!==n.overflowY&&(t.style.overflow="hidden"),t.style.height=i+"px",a&&(t.style.textAlign=a),o&&o(),r!==i&&(t.dispatchEvent(new Event("autosize:resized",{bubbles:!0})),r=i),f!==n.overflow&&!a)){var c=n.textAlign;"hidden"===n.overflow&&(t.style.textAlign="start"===c?"end":"start"),s({restoreTextAlign:c,testForHeightReduction:!0})}}function a(){s({testForHeightReduction:!0,restoreTextAlign:null})}}(t)}),t}).destroy=function(e){return e&&Array.prototype.forEach.call(e.length?e:[e],t),e},r.update=function(e){return e&&Array.prototype.forEach.call(e.length?e:[e],o),e}),r});
+  </script>
+  <script>
+    /**
+     * Native <textarea> + autosize for grow/shrink.
+     * Caret / IME / newline / undo: browser.
+     * Line height / wrap expand: autosize (not hand-rolled mirror math).
+     */
     const editor = document.getElementById('editor');
-    const placeholder = document.getElementById('placeholder');
+    const highlightEl = document.getElementById('highlight');
+    const pillsEl = document.getElementById('pills');
+    const measureEl = document.getElementById('measure');
+    const LINE_H = 20;
+    const MAX_LINES = 6;
+    const MIN_EDITOR_H = LINE_H + 6; // padding 2.5+3.5
+    const MAX_EDITOR_H = LINE_H * MAX_LINES;
+
     let isComposing = false;
     let lastCompositionEndAt = 0;
     let lastReportedLineCount = 1;
-    let singleLineClientWidth = 0;
+    let lastReportedHeight = 0;
+    let lastReportedWide = false;
+    let cachedInlineWidth = 0;
     let isInternalUpdate = false;
     let currentMode = 'normal';
     let promptHistory = [];
     let historyIndex = -1;
     let savedDraft = { text: '', files: [] };
     let dragCounter = 0;
+    let slashMenuOpen = false;
+    let lastSlashQuery = null;
+    let pills = []; // { type, name?, path?, src?, insertText? }
 
     try {
       const stored = localStorage.getItem('opencode_prompt_history');
@@ -279,7 +344,6 @@
     const SVG_IMAGE = '<svg class="oc-pill-icon" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M1.75 2.5a.25.25 0 0 0-.25.25v10.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25V2.75a.25.25 0 0 0-.25-.25H1.75ZM0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v10.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25V2.75ZM6 6a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-3.5 6.5 3.5-4.5 2.5 3 2.5-3.5 3.5 5H2.5Z"/></svg>';
     const SVG_CODE = '<svg class="oc-pill-icon" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4.72 3.22a.75.75 0 0 1 1.06 1.06L2.06 8l3.72 3.72a.75.75 0 1 1-1.06 1.06L.47 8.53a.75.75 0 0 1 0-1.06l4.25-4.25Zm6.56 0a.75.75 0 1 0-1.06 1.06L13.94 8l-3.72 3.72a.75.75 0 1 0 1.06 1.06l4.25-4.25a.75.75 0 0 0 0-1.06l-4.25-4.25Z"/></svg>';
     const SVG_BRAIN = '<svg class="oc-pill-icon" viewBox="0 0 16 16"><path d="M4.5 2a2.5 2.5 0 0 0-2.5 2.5v.172A2.5 2.5 0 0 0 1 7a2.5 2.5 0 0 0 1 1.996V10a2.5 2.5 0 0 0 2.5 2.5H5a.5.5 0 0 0 .5-.5V2.5A.5.5 0 0 0 5 2h-.5Zm6 0a.5.5 0 0 0-.5.5V12a.5.5 0 0 0 .5.5h.5A2.5 2.5 0 0 0 14 10V8.996A2.5 2.5 0 0 0 15 7a2.5 2.5 0 0 0-1-2.328V4.5A2.5 2.5 0 0 0 11.5 2H11ZM6.5 2.5V12a.5.5 0 0 0 1 0V2.5a.5.5 0 0 0-1 0Zm2 0V12a.5.5 0 0 0 1 0V2.5a.5.5 0 0 0-1 0Z"/></svg>';
-
     const SVG_REMOVE = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2L2 8"/></svg>';
 
     function escapeHtml(str) {
@@ -312,334 +376,207 @@
       } catch (e) {}
     }
 
-    /** Serialize contenteditable DOM → plain text with real \n */
     function getRawText() {
-      // WebKit inserts a lone <br> when backspacing to an empty contenteditable div.
-      if (editor.textContent === '' &&
-          editor.querySelectorAll('.oc-pill').length === 0 &&
-          editor.querySelectorAll('br[data-user-br="true"]').length === 0) {
-        return '';
-      }
-
-      let text = '';
-      let needsBlockBreak = false;
-
-      function walk(node) {
-        if (node.nodeType === Node.TEXT_NODE) {
-          if (needsBlockBreak && text.length > 0 && !text.endsWith('\n')) {
-            text += '\n';
-          }
-          needsBlockBreak = false;
-          text += node.textContent.replace(/\r\n?/g, '\n');
-          return;
-        }
-        if (node.nodeType !== Node.ELEMENT_NODE) return;
-        if (node.classList && node.classList.contains('oc-pill')) return;
-
-        const tag = node.tagName;
-        if (tag === 'BR') {
-          if (node.dataset && node.dataset.sentinel === 'true') return;
-          text += '\n';
-          needsBlockBreak = false;
-          return;
-        }
-
-        const isBlock = tag === 'DIV' || tag === 'P' || tag === 'LI';
-        if (isBlock && text.length > 0 && !text.endsWith('\n')) {
-          needsBlockBreak = true;
-        }
-
-        for (let i = 0; i < node.childNodes.length; i++) {
-          walk(node.childNodes[i]);
-        }
-
-        if (isBlock) {
-          needsBlockBreak = true;
-        }
-      }
-
-      walk(editor);
-      // Trailing block marker should not invent an extra blank line beyond explicit <br>
-      return text.replace(/\r\n?/g, '\n');
+      return (editor.value || '').replace(/\r\n?/g, '\n');
     }
 
     function getAttachedFiles() {
-      const files = [];
-      editor.querySelectorAll('.oc-pill[data-type="file"]').forEach(p => {
-        if (p.dataset.path) files.push(p.dataset.path);
-      });
-      return files;
+      return pills.filter(p => p.type === 'file' && p.path).map(p => p.path);
     }
 
-    function appendTextWithBreaks(target, text) {
-      const normalized = (text || '').replace(/\r\n?/g, '\n');
-      if (!normalized) return;
-      const lines = normalized.split('\n');
-      lines.forEach((line, index) => {
-        if (index > 0) {
-          const br = document.createElement('br');
-          br.dataset.userBr = 'true';
-          target.appendChild(br);
-        }
-        if (line.length > 0) target.appendChild(document.createTextNode(line));
-      });
+    function getSlashTokens() {
+      // skill / mcp / plugin / command live as plain text in the textarea (keyboard-deletable).
+      return [];
+    }
+
+    function insertAtCaret(text) {
+      const start = editor.selectionStart || 0;
+      const end = editor.selectionEnd || start;
+      const raw = editor.value || '';
+      editor.value = raw.slice(0, start) + text + raw.slice(end);
+      const pos = start + text.length;
+      editor.setSelectionRange(pos, pos);
+    }
+
+    window._mochiLang = 'zh';
+    function t(zh, en) { return window._mochiLang === 'en' ? en : zh; }
+
+    window.notchSetLanguage = function(lang) {
+      window._mochiLang = (lang === 'en') ? 'en' : 'zh';
+      const dragText = document.getElementById('drag-overlay-text');
+      if (dragText) dragText.textContent = t('拖放文件到此处添加附件', 'Drop files here to attach');
+      if (typeof updatePlaceholder === 'function') updatePlaceholder();
+      if (typeof renderHighlight === 'function') renderHighlight();
+    };
+
+    function defaultPlaceholder() {
+      return currentMode === 'shell'
+        ? t('运行终端命令…', 'Run a shell command…')
+        : (window._customPlaceholder || t('说说要我帮你做什么…', 'Ask me to do something…'));
     }
 
     function updatePlaceholder() {
-      const hasPills = editor.querySelectorAll('.oc-pill').length > 0;
-      document.body.classList.toggle('has-pills', hasPills);
-      const hasText = getRawText().trim().length > 0;
-      placeholder.style.display = (hasText || hasPills) ? 'none' : 'block';
-      placeholder.textContent = currentMode === 'shell'
-        ? '运行终端命令…'
-        : (window._customPlaceholder || '说说要我帮你做什么…');
+      editor.placeholder = defaultPlaceholder();
     }
 
-    function cleanupSentinels() {
-      const sentinels = editor.querySelectorAll('br[data-sentinel="true"]');
-      sentinels.forEach((s) => {
-        // Keep a sentinel only if it is the very last node and immediately follows a real <br>.
-        const prev = s.previousSibling;
-        const isLast = !s.nextSibling || (s.nextSibling.nodeType === Node.TEXT_NODE && s.nextSibling.textContent === '' && !s.nextSibling.nextSibling);
-        if (!isLast || !prev || prev.nodeName !== 'BR') {
-          s.remove();
+    function renderPills() {
+      pillsEl.innerHTML = '';
+      const visiblePills = pills.filter(p => !['skill', 'plugin', 'mcp', 'command'].includes(p.type));
+      pillsEl.classList.toggle('has-pills', visiblePills.length > 0);
+      pills.forEach((part, index) => {
+        // skill / mcp / plugin / command are plain textarea text — never capsule chips.
+        if (['skill', 'plugin', 'mcp', 'command'].includes(part.type)) return;
+        const el = document.createElement('span');
+        el.className = 'oc-pill';
+        el.dataset.type = part.type;
+        if (part.type === 'agent') {
+          el.innerHTML = `${SVG_BRAIN}<span class="oc-pill-name">@${escapeHtml(part.name || '')}</span><button class="oc-pill-remove" type="button" aria-label="${t('移除', 'Remove')}">${SVG_REMOVE}</button>`;
+        } else if (part.type === 'image') {
+          const imgName = escapeHtml(part.name || t('图片', 'Image'));
+          el.innerHTML = `<img class="oc-pill-thumb" src="${part.src}" alt="${imgName}"/><span class="oc-pill-name">${imgName}</span><button class="oc-pill-remove" type="button" aria-label="${t('移除', 'Remove')}">${SVG_REMOVE}</button>`;
+        } else {
+          const fileName = (part.path || '').split('/').pop() || part.path || '';
+          el.innerHTML = `${getIconForPath(part.path || '')}<span class="oc-pill-name" title="${escapeHtml(part.path || '')}">${escapeHtml(fileName)}</span><button class="oc-pill-remove" type="button" aria-label="${t('移除', 'Remove')}">${SVG_REMOVE}</button>`;
         }
+        const btn = el.querySelector('.oc-pill-remove');
+        if (btn) {
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            pills.splice(index, 1);
+            renderPills();
+            syncState();
+          });
+        }
+        pillsEl.appendChild(el);
       });
     }
 
-    function measureSingleLineContentWidth() {
-      try {
-        const range = document.createRange();
-        range.selectNodeContents(editor);
-        const rects = range.getClientRects();
-        if (!rects || rects.length === 0) return 0;
-        if (rects.length > 1) return editor.clientWidth;
-        return rects[0].width;
-      } catch (e) {
-        return 0;
+    let layoutRaf = 0;
+
+    function refreshAutosize() {
+      // Same grow math as Beautiful UI PromptBar (scrollHeight clamp), via autosize.
+      if (typeof autosize === 'function') {
+        autosize.update(editor);
+      } else {
+        editor.style.height = '0px';
+        const next = Math.min(Math.max(editor.scrollHeight, MIN_EDITOR_H), MAX_EDITOR_H);
+        editor.style.height = next + 'px';
+        editor.style.overflowY = editor.scrollHeight > MAX_EDITOR_H ? 'auto' : 'hidden';
       }
     }
 
-    function calculateLineCount() {
-      const text = getRawText();
-      const explicit = text.length === 0 ? 1 : text.split('\n').length;
-      const pills = editor.querySelectorAll('.oc-pill').length;
-
-      if (lastReportedLineCount === 1 && pills === 0 && editor.clientWidth > 0) {
-        singleLineClientWidth = editor.clientWidth;
-      }
-
-      // Measure intrinsic content height. Using the stretched parent height
-      // (height:100% of a multi-line tray) would keep scrollHeight at 2+ forever.
-      const style = editor.style;
-      const prevHeight = style.height;
-      const prevMinHeight = style.minHeight;
-      const prevMaxHeight = style.maxHeight;
-      const prevOverflow = style.overflow;
-      style.height = 'auto';
-      style.minHeight = '0px';
-      style.maxHeight = 'none';
-      style.overflow = 'hidden';
-      const scrollH = editor.scrollHeight;
-      style.height = prevHeight;
-      style.minHeight = prevMinHeight;
-      style.maxHeight = prevMaxHeight;
-      style.overflow = prevOverflow;
-
-      const rowH = pills > 0 ? 26 : 20;
-      const pad = pills > 0 ? 2 : 8;
-      const visual = Math.max(1, Math.ceil(Math.max(0, scrollH - pad) / rowH));
-      let lines = Math.max(explicit, visual);
-      if (pills >= 1) lines = Math.max(lines, 2);
-
-      // Hysteresis: prevent 1-line <-> 2-line width oscillation when widening from single-line to multi-line.
-      if (lines === 1 && lastReportedLineCount > 1 && singleLineClientWidth > 0 && editor.clientWidth > singleLineClientWidth + 40) {
-        if (measureSingleLineContentWidth() >= singleLineClientWidth - 8) {
-          lines = 2;
-        }
-      }
-
-      // Cap reported height at 6 lines; extra content scrolls inside #editor.
-      return Math.min(6, lines);
+    function contentHeightPx() {
+      const raw = parseFloat(editor.style.height);
+      if (Number.isFinite(raw) && raw > 0) return raw;
+      return Math.min(Math.max(editor.scrollHeight || MIN_EDITOR_H, MIN_EDITOR_H), MAX_EDITOR_H);
     }
 
-    function scrollCaretIntoView() {
-      try {
-        const sel = window.getSelection();
-        if (!sel || sel.rangeCount === 0) return;
-        const range = sel.getRangeAt(0).cloneRange();
-        range.collapse(false);
-        let rect = null;
-        const rects = range.getClientRects();
-        if (rects.length > 0) {
-          rect = rects[rects.length - 1];
-        } else {
-          rect = range.getBoundingClientRect();
-        }
-        const er = editor.getBoundingClientRect();
-        if (!rect || (rect.width === 0 && rect.height === 0)) {
-          if (getCaretOffset() >= getRawText().length) {
-            editor.scrollTop = editor.scrollHeight;
-          }
-          return;
-        }
-        if (rect.bottom > er.bottom - 2) {
-          editor.scrollTop += rect.bottom - er.bottom + 4;
-        } else if (rect.top < er.top + 2) {
-          editor.scrollTop -= er.top - rect.top + 4;
-        }
-      } catch (e) {}
+    function computeWide(heightPx) {
+      // Beautiful UI PromptBar (MIT via BoringUI), with earlier expand:
+      // trigger before the draft reaches the trailing control cluster.
+      const text = editor.value || '';
+      measureEl.textContent = text;
+      const textW = measureEl.offsetWidth;
+      if (!lastReportedWide) {
+        cachedInlineWidth = Math.max(editor.clientWidth, 1);
+      }
+      const inlineW = cachedInlineWidth || editor.clientWidth || 1;
+      // Expand ~120px earlier than a hard fill so controls move down sooner.
+      const EARLY = 120;
+      const wrapped = heightPx > MIN_EDITOR_H + 1;
+      return text.includes('\n') || pills.length > 0 || textW + EARLY > inlineW || wrapped;
     }
 
-    function getCaretOffset() {
-      const sel = window.getSelection();
-      if (!sel || sel.rangeCount === 0) return 0;
-      const range = sel.getRangeAt(0);
-      if (!editor.contains(range.startContainer)) return 0;
-
-      // Count using the same rules as getRawText so @/ history match
-      let offset = 0;
-      let found = false;
-
-      function walk(node) {
-        if (found) return;
-        if (node === range.startContainer && node.nodeType === Node.TEXT_NODE) {
-          offset += range.startOffset;
-          found = true;
-          return;
-        }
-        if (node.nodeType === Node.TEXT_NODE) {
-          offset += node.textContent.length;
-          return;
-        }
-        if (node.nodeType !== Node.ELEMENT_NODE) return;
-        if (node.classList && node.classList.contains('oc-pill')) return;
-        if (node.tagName === 'BR') {
-          if (node.dataset && node.dataset.sentinel === 'true') return;
-          if (node === range.startContainer) { found = true; return; }
-          offset += 1;
-          return;
-        }
-        for (let i = 0; i < node.childNodes.length; i++) {
-          if (found) return;
-          if (node === range.startContainer && i === range.startOffset) {
-            found = true;
-            return;
-          }
-          walk(node.childNodes[i]);
-        }
-      }
-
-      walk(editor);
-      return offset;
-    }
-
-    function setCaretOffset(offset) {
-      let remaining = Math.max(0, offset);
-      const sel = window.getSelection();
-      const range = document.createRange();
-
-      function placeAt(node, index) {
-        range.setStart(node, index);
-        range.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(range);
-        return true;
-      }
-
-      function walk(node) {
-        if (node.nodeType === Node.TEXT_NODE) {
-          const len = node.textContent.length;
-          if (remaining <= len) return placeAt(node, remaining);
-          remaining -= len;
-          return false;
-        }
-        if (node.nodeType !== Node.ELEMENT_NODE) return false;
-        if (node.classList && node.classList.contains('oc-pill')) return false;
-        if (node.tagName === 'BR') {
-          if (node.dataset && node.dataset.sentinel === 'true') return false;
-          if (remaining === 0) return placeAt(node.parentNode, Array.prototype.indexOf.call(node.parentNode.childNodes, node));
-          remaining -= 1;
-          return false;
-        }
-        for (let i = 0; i < node.childNodes.length; i++) {
-          if (walk(node.childNodes[i])) return true;
-        }
-        return false;
-      }
-
-      if (!walk(editor)) {
-        range.selectNodeContents(editor);
-        range.collapse(false);
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }
-    }
-
-    function hasVisibleFollowingContent(node) {
-      let cur = node.nextSibling;
-      while (cur) {
-        if (cur.nodeType === Node.TEXT_NODE && cur.textContent.length > 0) return true;
-        if (cur.nodeType === Node.ELEMENT_NODE && (!cur.dataset || cur.dataset.sentinel !== 'true')) return true;
-        cur = cur.nextSibling;
-      }
-      return false;
-    }
-
-    function insertLineBreak() {
-      cleanupSentinels();
-      const sel = window.getSelection();
-      if (!sel || sel.rangeCount === 0) {
-        const br = document.createElement('br');
-        br.dataset.userBr = 'true';
-        editor.appendChild(br);
-        const sentinel = document.createElement('br');
-        sentinel.dataset.sentinel = 'true';
-        editor.appendChild(sentinel);
+    function renderHighlight() {
+      const raw = editor.value || '';
+      if (!raw) {
+        highlightEl.innerHTML = '';
         return;
       }
-      const range = sel.getRangeAt(0);
-      range.deleteContents();
-      const br = document.createElement('br');
-      br.dataset.userBr = 'true';
-      range.insertNode(br);
-
-      if (!hasVisibleFollowingContent(br)) {
-        const sentinel = document.createElement('br');
-        sentinel.dataset.sentinel = 'true';
-        br.parentNode.insertBefore(sentinel, br.nextSibling);
-        range.setStartAfter(br);
-        range.collapse(true);
-      } else {
-        let after = br.nextSibling;
-        if (!after || after.nodeType !== Node.TEXT_NODE) {
-          after = document.createTextNode('');
-          br.parentNode.insertBefore(after, br.nextSibling);
+      // Color /skill and @mcp|plugin tokens; rest stays default (yellow = --syntax-type).
+      const html = escapeHtml(raw).replace(
+        /(^|[\s])([\/@][\w.-]+)/g,
+        (match, sp, tok) => {
+          const cls = tok.charAt(0) === '@' ? 'token-at' : 'token-slash';
+          return sp + '<span class="' + cls + '">' + tok + '</span>';
         }
-        range.setStart(after, 0);
-        range.collapse(true);
+      );
+      highlightEl.innerHTML = html;
+      highlightEl.scrollTop = editor.scrollTop;
+      highlightEl.scrollLeft = editor.scrollLeft;
+    }
+
+    function linesFromHeight(heightPx) {
+      const cs = getComputedStyle(editor);
+      const lh = parseFloat(cs.lineHeight) || LINE_H;
+      const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      const content = Math.max(lh, heightPx - pad);
+      const textLines = Math.min(MAX_LINES, Math.max(1, Math.round(content / lh)));
+      const pillExtra = pills.length > 0 ? 1 : 0;
+      return Math.min(MAX_LINES, textLines + pillExtra);
+    }
+
+    function publishLayout(force) {
+      refreshAutosize();
+      const height = contentHeightPx();
+      const wide = computeWide(height);
+      const lines = linesFromHeight(height);
+      const heightChanged = Math.abs(height - lastReportedHeight) > 0.5;
+      const wideChanged = wide !== lastReportedWide;
+      const linesChanged = lines !== lastReportedLineCount;
+      if (force || heightChanged || wideChanged || linesChanged) {
+        lastReportedHeight = height;
+        lastReportedWide = wide;
+        lastReportedLineCount = lines;
+        if (!wide) cachedInlineWidth = Math.max(editor.clientWidth, 1);
+        postToSwift({ type: 'layout', height: height, wide: wide, count: lines });
       }
-      sel.removeAllRanges();
-      sel.addRange(range);
+      return { height: height, wide: wide, lines: lines };
+    }
+
+    function schedulePublishLayout() {
+      if (layoutRaf) return;
+      layoutRaf = requestAnimationFrame(() => {
+        layoutRaf = 0;
+        publishLayout(false);
+      });
+    }
+
+    function getSlashQuery() {
+      if (currentMode !== 'normal') return null;
+      const cursor = editor.selectionStart || 0;
+      const before = getRawText().slice(0, cursor);
+      const slashMatch = before.match(/(?:^|\s)\/([^\s\/]*)$/);
+      if (slashMatch) return '/' + slashMatch[1];
+      const atMatch = before.match(/(?:^|\s)@([^\s@]*)$/);
+      if (atMatch) return '@' + atMatch[1];
+      return null;
     }
 
     function syncState() {
       updatePlaceholder();
-      const lines = calculateLineCount();
+      renderHighlight();
+      const layout = publishLayout(false);
       const text = getRawText();
       const files = getAttachedFiles();
+      const slashTokens = getSlashTokens();
+      const slashQuery = getSlashQuery();
+      lastSlashQuery = slashQuery;
 
-      if (lines !== lastReportedLineCount) {
-        lastReportedLineCount = lines;
-        postToSwift({ type: 'lineCount', count: lines });
-      }
+      if (layout.lines === 1) editor.scrollTop = 0;
+      highlightEl.scrollTop = editor.scrollTop;
 
       postToSwift({
         type: 'input',
         text: text,
         files: files,
+        slashTokens: slashTokens,
         mode: currentMode,
-        lineCount: lines
+        lineCount: layout.lines,
+        height: layout.height,
+        wide: layout.wide,
+        slashQuery: slashQuery
       });
     }
 
@@ -650,36 +587,6 @@
       updatePlaceholder();
       postToSwift({ type: 'modeChange', mode: currentMode });
       syncState();
-    }
-
-    function createPillElement(part) {
-      const pill = document.createElement('span');
-      pill.className = 'oc-pill';
-      pill.contentEditable = 'false';
-      pill.dataset.type = part.type;
-
-      if (part.type === 'agent') {
-        pill.dataset.name = part.name;
-        pill.innerHTML = `${SVG_BRAIN}<span class="oc-pill-name">@${escapeHtml(part.name)}</span><button class="oc-pill-remove" type="button" aria-label="移除">${SVG_REMOVE}</button>`;
-      } else if (part.type === 'image') {
-        pill.dataset.src = part.src;
-        const imgName = escapeHtml(part.name || '图片');
-        pill.innerHTML = `<img class="oc-pill-thumb" src="${part.src}" alt="${imgName}"/><span class="oc-pill-name">${imgName}</span><button class="oc-pill-remove" type="button" aria-label="移除">${SVG_REMOVE}</button>`;
-      } else {
-        const filePath = part.path;
-        pill.dataset.path = filePath;
-        pill.dataset.kind = getFileKind(filePath);
-        const fileName = filePath.split('/').pop() || filePath;
-        pill.innerHTML = `${getIconForPath(filePath)}<span class="oc-pill-name" title="${escapeHtml(filePath)}">${escapeHtml(fileName)}</span><button class="oc-pill-remove" type="button" aria-label="移除">${SVG_REMOVE}</button>`;
-      }
-
-      pill.querySelector('.oc-pill-remove').addEventListener('click', (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        pill.remove();
-        syncState();
-      });
-      return pill;
     }
 
     function recordHistory(text, files) {
@@ -694,110 +601,78 @@
       try { localStorage.setItem('opencode_prompt_history', JSON.stringify(promptHistory)); } catch (e) {}
     }
 
-    // Public API for Swift
+    function addPill(part) {
+      if (!part || !part.type) return;
+      if (['skill', 'plugin', 'mcp', 'command'].includes(part.type)) {
+        // Insert at caret as plain text (Backspace/Delete removes it). Not a file-row capsule.
+        const name = part.name || (part.insertText || '').replace(/^[\/@]+/, '').trim();
+        const prefix = (part.type === 'plugin' || part.type === 'mcp') ? '@' : '/';
+        let insertText = (part.insertText && part.insertText.startsWith(prefix))
+          ? part.insertText
+          : `${prefix}${name}`;
+        if (insertText && !/\s$/.test(insertText)) insertText += ' ';
+        insertAtCaret(insertText);
+        return;
+      }
+      if (part.type === 'file' && part.path) {
+        if (pills.some(p => p.type === 'file' && p.path === part.path)) return;
+        pills.push({ type: 'file', path: part.path });
+      } else if (part.type === 'image') {
+        pills.push({ type: 'image', src: part.src, name: part.name || t('图片', 'Image') });
+      } else if (part.type === 'agent') {
+        if (pills.some(p => p.type === 'agent' && p.name === part.name)) return;
+        pills.push({ type: 'agent', name: part.name });
+      }
+      renderPills();
+    }
+
+    // —— Public API for Swift ——
     window.notchSetText = function(text) {
       if (isInternalUpdate) return;
       const normalized = (text || '').replace(/\r\n?/g, '\n');
-      if (getRawText() === normalized) return;
-
-      const pills = Array.from(editor.querySelectorAll('.oc-pill'));
-      editor.innerHTML = '';
-      pills.forEach(p => {
-        editor.appendChild(p);
-        editor.appendChild(document.createTextNode(' '));
-      });
-      appendTextWithBreaks(editor, normalized);
-      updatePlaceholder();
-      const lines = calculateLineCount();
-      if (lines !== lastReportedLineCount) {
-        lastReportedLineCount = lines;
-        postToSwift({ type: 'lineCount', count: lines });
-      }
+      if (editor.value === normalized) return;
+      const start = editor.selectionStart;
+      editor.value = normalized;
+      const pos = Math.min(start, normalized.length);
+      editor.setSelectionRange(pos, pos);
+      renderHighlight();
+      publishLayout(false);
     };
 
     window.notchSetFiles = function(filePaths) {
       if (isInternalUpdate) return;
-      const currentFiles = getAttachedFiles();
       const next = filePaths || [];
-      if (JSON.stringify(currentFiles) === JSON.stringify(next)) return;
-
-      editor.querySelectorAll('.oc-pill[data-type="file"]').forEach(p => p.remove());
-      if (next.length > 0) {
-        const frag = document.createDocumentFragment();
-        next.forEach(fp => {
-          frag.appendChild(createPillElement({ type: 'file', path: fp }));
-          frag.appendChild(document.createTextNode(' '));
-        });
-        editor.insertBefore(frag, editor.firstChild);
-      }
-      updatePlaceholder();
-      // Don't call full syncState here — Swift already owns attachedFiles.
-      // Only report line count / placeholder side effects.
-      const lines = calculateLineCount();
-      if (lines !== lastReportedLineCount) {
-        lastReportedLineCount = lines;
-        postToSwift({ type: 'lineCount', count: lines });
-      }
+      const nonFiles = pills.filter(p => p.type !== 'file');
+      pills = nonFiles.concat(next.map(path => ({ type: 'file', path: path })));
+      renderPills();
+      publishLayout(false);
     };
 
     window.notchInsertPill = function(part) {
-      const pill = createPillElement(part);
-      const sel = window.getSelection();
-
-      if (sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
-        const range = sel.getRangeAt(0);
-        const cursor = getCaretOffset();
-        const rawText = getRawText();
-        const textBeforeCursor = rawText.substring(0, cursor);
-        const atMatch = textBeforeCursor.match(/@(\S*)$/);
-
-        if (atMatch && part.type === 'agent') {
-          const matchLen = atMatch[0].length;
-          // Best-effort: delete the @query text node suffix
-          if (range.startContainer.nodeType === Node.TEXT_NODE) {
-            const node = range.startContainer;
-            const start = Math.max(0, range.startOffset - matchLen);
-            node.textContent = node.textContent.slice(0, start) + node.textContent.slice(range.startOffset);
-            range.setStart(node, start);
-            range.collapse(true);
-          }
-        }
-
-        const space = document.createTextNode(' ');
-        range.insertNode(space);
-        range.insertNode(pill);
-        range.setStartAfter(space);
-        range.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(range);
-      } else {
-        editor.appendChild(pill);
-        editor.appendChild(document.createTextNode(' '));
-      }
-
+      addPill(part);
       syncState();
     };
 
     window.notchClear = function() {
-      editor.innerHTML = '';
+      editor.value = '';
+      pills = [];
+      renderPills();
       historyIndex = -1;
       currentMode = 'normal';
       document.body.classList.remove('mode-shell');
-      lastReportedLineCount = 1;
-      singleLineClientWidth = 0;
       updatePlaceholder();
-      postToSwift({ type: 'lineCount', count: 1 });
-      postToSwift({ type: 'input', text: '', files: [], mode: 'normal', lineCount: 1 });
+      lastReportedLineCount = 1;
+      lastReportedHeight = 0;
+      lastReportedWide = false;
+      cachedInlineWidth = 0;
+      renderHighlight();
+      publishLayout(true);
+      postToSwift({ type: 'input', text: '', files: [], slashTokens: [], mode: 'normal', lineCount: 1, height: MIN_EDITOR_H, wide: false });
     };
 
     window.notchFocus = function() {
+      // Focus only — never force caret to end (that made newline caret look stuck).
       editor.focus();
-      const range = document.createRange();
-      range.selectNodeContents(editor);
-      range.collapse(false);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
     };
 
     window.notchSetPlaceholder = function(text) {
@@ -815,6 +690,47 @@
       document.body.classList.remove('dragging');
     };
 
+    window.notchSetSlashMenuOpen = function(open) {
+      slashMenuOpen = Boolean(open);
+    };
+
+    window.notchAcceptSlashItem = function(payload) {
+      const data = typeof payload === 'string'
+        ? { category: 'skill', name: payload.replace(/^[\/@]+/, '').trim(), insertText: payload }
+        : (payload || {});
+      const category = data.category || 'skill';
+      const isAtCategory = category === 'plugin' || category === 'mcp';
+      const prefix = isAtCategory ? '@' : '/';
+      const rawInsert = data.insertText || '';
+      const name = data.name || rawInsert.replace(/^[\/@]+/, '').trim();
+      let insertText = rawInsert.startsWith(prefix) ? rawInsert : `${prefix}${name}`;
+      if (insertText && !/\s$/.test(insertText)) insertText += ' ';
+
+      // Replace the in-progress /query or @query before the caret, then insert plain text.
+      const cursor = editor.selectionStart || 0;
+      const raw = getRawText();
+      const before = raw.slice(0, cursor);
+      const match = isAtCategory
+        ? before.match(/(?:^|\s)(@[^\s@]*)$/)
+        : before.match(/(?:^|\s)(\/[^\s\/]*)$/);
+      const tokenLen = match ? match[1].length : 0;
+      if (tokenLen > 0) {
+        const start = cursor - tokenLen;
+        editor.value = raw.slice(0, start) + raw.slice(cursor);
+        editor.setSelectionRange(start, start);
+      }
+
+      insertAtCaret(insertText);
+      slashMenuOpen = false;
+      isInternalUpdate = true;
+      syncState();
+      isInternalUpdate = false;
+      editor.focus();
+    };
+
+    window.notchUndo = function() { try { document.execCommand('undo'); } catch (e) {} };
+    window.notchRedo = function() { try { document.execCommand('redo'); } catch (e) {} };
+
     editor.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'u') {
         e.preventDefault();
@@ -822,13 +738,42 @@
         return;
       }
 
-      if (e.key === '!' && currentMode === 'normal' && getCaretOffset() === 0) {
+      if (slashMenuOpen) {
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          postToSwift({ type: 'slashKey', key: 'up' });
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          postToSwift({ type: 'slashKey', key: 'down' });
+          return;
+        }
+        if (e.key === 'Enter' && !e.shiftKey) {
+          if (isComposing || e.isComposing || e.keyCode === 229 || (performance.now() - lastCompositionEndAt) < 120) return;
+          e.preventDefault();
+          postToSwift({ type: 'slashKey', key: 'enter' });
+          return;
+        }
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          postToSwift({ type: 'slashKey', key: 'tab' });
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          postToSwift({ type: 'slashKey', key: 'escape' });
+          return;
+        }
+      }
+
+      if (e.key === '!' && currentMode === 'normal' && (editor.selectionStart || 0) === 0 && getRawText().length === 0) {
         e.preventDefault();
         setMode('shell');
         return;
       }
 
-      if (e.key === 'Backspace' && currentMode === 'shell' && getCaretOffset() === 0 && getRawText().length === 0) {
+      if (e.key === 'Backspace' && currentMode === 'shell' && (editor.selectionStart || 0) === 0 && getRawText().length === 0) {
         e.preventDefault();
         setMode('normal');
         return;
@@ -844,13 +789,10 @@
         return;
       }
 
-      // Shift+Enter → explicit newline (reliable across WebKit)
+      // Shift+Enter: native textarea inserts newline — just sync after.
       if (e.key === 'Enter' && e.shiftKey) {
-        if (isComposing || e.isComposing || e.keyCode === 229 || (performance.now() - lastCompositionEndAt) < 120) return;
-        e.preventDefault();
-        insertLineBreak();
-        syncState();
-        scrollCaretIntoView();
+        if (isComposing || e.isComposing || e.keyCode === 229) return;
+        // Let the browser insert \n, then sync on input.
         return;
       }
 
@@ -860,17 +802,18 @@
         const text = getRawText();
         const trimmed = text.replace(/^\s+|\s+$/g, '');
         const files = getAttachedFiles();
-        if (trimmed.length > 0 || files.length > 0) {
+        const slashTokens = getSlashTokens();
+        if (trimmed.length > 0 || files.length > 0 || slashTokens.length > 0) {
           recordHistory(text, files);
           historyIndex = -1;
-          postToSwift({ type: 'submit', text: text, files: files, mode: currentMode });
+          postToSwift({ type: 'submit', text: text, files: files, slashTokens: slashTokens, mode: currentMode });
         }
         return;
       }
 
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         if (e.altKey || e.ctrlKey || e.metaKey) return;
-        const cursor = getCaretOffset();
+        const cursor = editor.selectionStart || 0;
         const text = getRawText();
 
         if (e.key === 'ArrowUp' && (cursor === 0 || historyIndex >= 0)) {
@@ -882,7 +825,7 @@
             const entry = promptHistory[historyIndex];
             window.notchSetText(entry.text);
             window.notchSetFiles(entry.files);
-            setTimeout(() => setCaretOffset(entry.text.length), 0);
+            setTimeout(() => editor.setSelectionRange(entry.text.length, entry.text.length), 0);
           }
           return;
         }
@@ -894,11 +837,11 @@
             const entry = promptHistory[historyIndex];
             window.notchSetText(entry.text);
             window.notchSetFiles(entry.files);
-            setTimeout(() => setCaretOffset(entry.text.length), 0);
+            setTimeout(() => editor.setSelectionRange(entry.text.length, entry.text.length), 0);
           } else {
             window.notchSetText(savedDraft.text);
             window.notchSetFiles(savedDraft.files);
-            setTimeout(() => setCaretOffset(savedDraft.text.length), 0);
+            setTimeout(() => editor.setSelectionRange(savedDraft.text.length, savedDraft.text.length), 0);
           }
         }
       }
@@ -916,7 +859,7 @@
             const reader = new FileReader();
             reader.onload = () => {
               const dataUrl = reader.result;
-              window.notchInsertPill({ type: 'image', src: dataUrl, name: '剪贴板图片.png' });
+              window.notchInsertPill({ type: 'image', src: dataUrl, name: t('剪贴板图片.png', 'clipboard-image.png') });
               postToSwift({ type: 'imagePaste', dataUrl: dataUrl, name: 'screenshot.png' });
             };
             reader.readAsDataURL(file);
@@ -924,33 +867,9 @@
           }
         }
       }
-
-      const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
-      if (!text) return;
-      e.preventDefault();
-      const clean = text.replace(/\r\n?/g, '\n');
-      const sel = window.getSelection();
-      if (!sel || sel.rangeCount === 0) {
-        appendTextWithBreaks(editor, clean);
-      } else {
-        const range = sel.getRangeAt(0);
-        range.deleteContents();
-        const frag = document.createDocumentFragment();
-        appendTextWithBreaks(frag, clean);
-        const last = frag.lastChild;
-        range.insertNode(frag);
-        if (last) {
-          range.setStartAfter(last);
-          range.collapse(true);
-          sel.removeAllRanges();
-          sel.addRange(range);
-        }
-      }
-      syncState();
-      scrollCaretIntoView();
+      // Text paste: native textarea handles it; sync on input.
     });
 
-    // Visual drag overlay only — actual file URLs come from native Swift drop.
     window.addEventListener('dragenter', (e) => {
       e.preventDefault();
       dragCounter++;
@@ -972,7 +891,6 @@
       e.preventDefault();
       dragCounter = 0;
       document.body.classList.remove('dragging');
-      // Prefer native PromptWKWebView drop. Fallback for rare JS-visible paths:
       const files = e.dataTransfer && e.dataTransfer.files;
       if (!files || files.length === 0) return;
       for (let i = 0; i < files.length; i++) {
@@ -990,28 +908,60 @@
       syncState();
     });
 
-    editor.addEventListener('input', (e) => {
-      cleanupSentinels();
-      if (e && e.inputType && e.inputType.startsWith('delete') &&
-          editor.textContent === '' &&
-          editor.querySelectorAll('.oc-pill').length === 0 &&
-          editor.querySelectorAll('br[data-user-br="true"]').length === 0) {
-        editor.innerHTML = '';
-      }
+    editor.addEventListener('input', () => {
       if (isComposing) {
-        updatePlaceholder();
+        renderHighlight();
         return;
       }
       isInternalUpdate = true;
       syncState();
       isInternalUpdate = false;
-      scrollCaretIntoView();
+    });
+
+    editor.addEventListener('scroll', () => {
+      highlightEl.scrollTop = editor.scrollTop;
+      highlightEl.scrollLeft = editor.scrollLeft;
+    });
+
+    editor.addEventListener('keyup', (e) => {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+        const q = getSlashQuery();
+        if (q !== lastSlashQuery) {
+          lastSlashQuery = q;
+          postToSwift({ type: 'slashQuery', query: q });
+        }
+      }
+    });
+
+    editor.addEventListener('mouseup', () => {
+      const q = getSlashQuery();
+      if (q !== lastSlashQuery) {
+        lastSlashQuery = q;
+        postToSwift({ type: 'slashQuery', query: q });
+      }
     });
 
     editor.addEventListener('focus', () => postToSwift({ type: 'focus', focused: true }));
     editor.addEventListener('blur', () => postToSwift({ type: 'focus', focused: false }));
 
+    window.addEventListener('resize', () => {
+      if (lastReportedLineCount === 1) editor.scrollTop = 0;
+      schedulePublishLayout();
+    });
+
+    // Boot autosize (jackmoore/autosize) + Beautiful UI layout probe.
     updatePlaceholder();
+    if (typeof autosize === 'function') {
+      autosize(editor);
+      editor.addEventListener('autosize:resized', () => {
+        schedulePublishLayout();
+      });
+    }
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => schedulePublishLayout()).observe(editor);
+    }
+    renderHighlight();
+    publishLayout(true);
   </script>
 </body>
 </html>
