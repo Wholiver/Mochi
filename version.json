@@ -1,0 +1,10 @@
+{
+  "version": "2.0.0",
+  "build": "2",
+  "releaseNotes": "",
+  "releaseNotesZh": "",
+  "downloadUrl": {
+    "github": "https://github.com/Wholiver/Mochi/releases",
+    "gitee": "https://gitee.com/oliverhuchenrui/Mochi/releases"
+  }
+}
