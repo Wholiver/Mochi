@@ -1,6 +1,6 @@
 # Mochi 设计与演进文档索引
 
-本目录保留了 Mochi 从早期原型审计、多 Agent 封装调研、macOS 刘海人机工程研究到 v2.0.0 架构落地的完整技术文档：
+本目录保留了 Mochi 从早期原型审计、多 Agent 封装调研、macOS 刘海人机工程研究到 v0.0.1 架构落地的完整技术文档：
 
 - [01-current-codebase-audit.md](01-current-codebase-audit.md) — 早期代码库现状审计
 - [02-multi-agent-wrapper-research.md](02-multi-agent-wrapper-research.md) — 多 Agent CLI 封装与协议调研

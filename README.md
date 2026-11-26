@@ -1,7 +1,7 @@
 # Mochi
 
 [![Platform: macOS 14+](https://img.shields.io/badge/Platform-macOS%2014%2B-black?logo=apple)](https://www.apple.com/macos/)
-[![Version: 2.0.0](https://img.shields.io/badge/Version-2.0.0-blue.svg)](version.json)
+[![Version: 0.0.1](https://img.shields.io/badge/Version-0.0.1-blue.svg)](version.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Swift 5.9+](https://img.shields.io/badge/Swift-5.9%2B-orange.svg?logo=swift)](https://swift.org)
 [![TypeScript 5.7](https://img.shields.io/badge/TypeScript-5.7-blue.svg?logo=typescript)](https://www.typescriptlang.org)

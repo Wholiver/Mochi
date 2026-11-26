@@ -378,7 +378,7 @@ async function probeCodexCollaborationModes(binaryPath: string): Promise<AgentMo
         method: 'initialize',
         params: {
           protocolVersion: 1,
-          clientInfo: { name: 'Mochi', version: '2.0.0' },
+          clientInfo: { name: 'Mochi', version: '0.0.1' },
           capabilities: { experimentalApi: true },
         },
       }) + '\n'
@@ -895,7 +895,7 @@ async function probeAcpSessionInfo(binaryPath: string): Promise<AcpProbedSession
         method: 'initialize',
         params: {
           protocolVersion: 1,
-          clientInfo: { name: 'Mochi', version: '2.0.0' },
+          clientInfo: { name: 'Mochi', version: '0.0.1' },
           capabilities: {},
         },
       }) + '\n'

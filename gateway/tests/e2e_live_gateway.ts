@@ -50,7 +50,7 @@ async function runE2E() {
     assert.strictEqual(healthRes.status, 200);
     const healthData: any = await healthRes.json();
     assert.strictEqual(healthData.status, 'ok');
-    assert.strictEqual(healthData.version, '2.0.0');
+    assert.strictEqual(healthData.version, '0.0.1');
     assert(typeof healthData.detectedAgentsCount === 'number');
     console.log(`✅ [E2E] /health verified: status=${healthData.status}, version=${healthData.version}, detectedAgents=${healthData.detectedAgentsCount}`);
 

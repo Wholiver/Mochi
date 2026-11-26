@@ -321,7 +321,7 @@ export class CodexAdapter extends BaseAgentAdapter {
     try {
       if (!this.appInitialized) {
       await this.sendAppServerRequest('initialize', {
-        clientInfo: { name: 'Mochi', version: '2.0.0' },
+        clientInfo: { name: 'Mochi', version: '0.0.1' },
         capabilities: { experimentalApi: true },
       });
       this.writeAppServerMessage({ jsonrpc: '2.0', method: 'initialized', params: {} });

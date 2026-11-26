@@ -82,7 +82,7 @@ app.get('/health', (_req: Request, res: Response) => {
   const payload: HealthResponse = {
     status: 'ok',
     uptime: Math.floor(process.uptime()),
-    version: '2.0.0',
+    version: '0.0.1',
     activeSessions: sessionManager.getActiveSessionsCount(),
     detectedAgentsCount: availableCount,
   };

@@ -80,7 +80,7 @@ public enum UpdateCheckStatus: Equatable, Sendable {
 public final class AppUpdateManager: ObservableObject {
     public static let shared = AppUpdateManager()
 
-    public nonisolated static let fallbackAppVersion = "2.0.0"
+    public nonisolated static let fallbackAppVersion = "0.0.1"
     public nonisolated static let defaultCheckInterval: TimeInterval = 4 * 60 * 60 // 4 hours
     public nonisolated static let initialLaunchDelayNanoseconds: UInt64 = 2_500_000_000 // 2.5s
 

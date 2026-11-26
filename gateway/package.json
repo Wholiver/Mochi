@@ -1,6 +1,6 @@
 {
   "name": "mochi-gateway",
-  "version": "2.0.0",
+  "version": "0.0.1",
   "description": "Mochi local bridge daemon connecting to CLI agents, PTY, and telemetry",
   "main": "dist/index.cjs",
   "scripts": {

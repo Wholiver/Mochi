@@ -210,7 +210,7 @@ export class AcpAdapter extends BaseAgentAdapter {
           protocolVersion: ACP_PROTOCOL_VERSION,
           clientInfo: {
             name: 'Mochi',
-            version: '2.0.0',
+            version: '0.0.1',
           },
           capabilities: {
             streaming: true,
