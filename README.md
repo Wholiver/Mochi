@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/assets/icon.png" width="88" height="88" alt="Mochi Icon" />
+
 # Mochi
 
 <h3>住在 macOS 刘海里的多 Agent 协同工作台</h3>
@@ -24,6 +26,10 @@
 <p>
   <sub>macOS 14.0+ &nbsp;|&nbsp; Version 0.0.1 &nbsp;|&nbsp; MIT License</sub>
 </p>
+
+<br />
+
+<img src="docs/assets/mochi-preview.png" width="760" alt="Mochi macOS 刘海工作台实机界面" />
 
 </div>
 
