@@ -1,41 +1,109 @@
+<div align="center">
+
 # Mochi
 
-macOS 刘海区域的本地多 Agent 工作台。
+<h3>住在 macOS 刘海里的多 Agent 协同工作台</h3>
 
-Mochi 常驻于 MacBook 顶部刘海，通过本地 Gateway（`127.0.0.1:4096`）直接调度本机已安装的 CLI 编码 Agent，将多 Agent 会话、内置终端、代码审查与工作区隔离整合到同一个原生桌面入口中，复用本机 CLI 自身的登录凭证，不经过云端中转。
+<p>
+  按下 <code>⌥ + Space</code> 从 MacBook 顶部刘海唤出统一控制面，在一个原生窗口里调度本机已安装的 CLI 编码 Agent。<br />
+  不重造推理循环，不托管你的凭证，一切都在本地完成。
+</p>
+
+<p>
+  <a href="#快速开始">快速开始</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#为什么是-mochi">为什么是 Mochi</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#核心体验">核心体验</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#支持的-agent">支持的 Agent</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#开发者参考">开发者参考</a>
+</p>
+
+<p>
+  <sub>macOS 14.0+ &nbsp;|&nbsp; Version 0.0.1 &nbsp;|&nbsp; MIT License</sub>
+</p>
+
+</div>
+
+<br />
+
+## 为什么是 Mochi
+
+如果你的工作流里同时用着 Claude Code、Codex、OpenCode 或 Cursor，日常体验往往是这样的：多个终端标签页来回切换、会话状态分散在各自的目录里、想换个模型或配个 MCP 要翻不同格式的配置文件、Agent 改坏文件时还得手动 `git checkout`。
+
+**Mochi 想做的是一个足够克制的桌面入口：**
+
+- **它不是另一个云端套壳客户端** —— 底层完全复用你本机已经登录授权的 CLI Agent，所有推理与文件操作都直接发生在你的机器上。
+- **它不占用额外的屏幕空间** —— 平时静默收起在 MacBook 顶部刘海中，需要时通过快捷键或悬停滑出，全屏工作时自动避让。
+- **它把控制权还给你** —— 模型切换、推理强度调整、高危命令二次确认、Git Worktree 隔离与 Checkpoint 回滚，全部收拢在同一个交互界面里。
+
+---
+
+## 核心体验
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h4>原生刘海工作台</h4>
+      <p>
+        基于 Swift 与 AppKit 打造的刘海悬浮面板，支持 <code>⌥ + Space</code> 全局热键唤出、鼠标悬停自动展开、全屏应用自动收起，以及中/英文界面与外观自定义。
+      </p>
+    </td>
+    <td width="50%" valign="top">
+      <h4>多 Agent 无缝切换</h4>
+      <p>
+        自动扫描本机已安装的 CLI 与登录状态。在同一个输入框里即可切换引擎、模型、推理强度（Effort）、运行模式与审批策略，并支持 <code>/</code> 斜杠命令补全与自定义 Agent Profile。
+      </p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h4>可审查、可回滚的执行过程</h4>
+      <p>
+        支持思维链折叠、Markdown 代码高亮与工具调用追踪。涉及文件写入或命令执行时弹出交互式确认；配合 Git Worktree 分支隔离与 Checkpoint 检查点，随时回滚实验性改动。
+      </p>
+    </td>
+    <td width="50%" valign="top">
+      <h4>内置终端与扩展中心</h4>
+      <p>
+        内嵌基于 <code>xterm.js</code> 与 <code>node-pty</code> 的双向终端，需要时可随时接管底层命令行；同时提供 Skills、Plugins 与 MCP 服务的统一管理面板及本地活跃度热力图。
+      </p>
+    </td>
+  </tr>
+</table>
+
+---
 
 ## 支持的 Agent
 
-Gateway 启动时会自动扫描本机已安装的 CLI 工具与认证状态（定义于 [`gateway/src/discovery/agents.ts`](gateway/src/discovery/agents.ts)）：
+Mochi 本地 Gateway 启动时会自动探测本机 CLI 环境与认证状态（定义于 [`gateway/src/discovery/agents.ts`](gateway/src/discovery/agents.ts)）：
 
-| Agent | Provider ID | CLI 命令 | 接入方式 |
+| Agent | Provider ID | CLI 命令 | 接入协议 |
 | :--- | :--- | :--- | :--- |
-| Claude Code | `claude-code` | `claude` | Stream JSON / PTY / MCP |
-| Codex CLI | `codex` | `codex` | ACP / Stream JSON / PTY / MCP |
-| OpenCode | `opencode` | `opencode` | ACP / Stream JSON / PTY / MCP |
-| Antigravity | `antigravity` | `agy`, `antigravity` | ACP / PTY / MCP |
-| Cursor Agent | `cursor` | `cursor-agent`, `agent` | PTY / MCP |
-| Pi | `pi` | `pi` | ACP / Stream JSON / PTY / MCP |
+| <img src="Sources/Mochi/Resources/agent-icons/claude-code.png" width="18" height="18" align="absmiddle" /> &nbsp;**Claude Code** | `claude-code` | `claude` | Stream JSON · PTY · MCP |
+| <img src="Sources/Mochi/Resources/agent-icons/codex.png" width="18" height="18" align="absmiddle" /> &nbsp;**Codex CLI** | `codex` | `codex` | ACP · Stream JSON · PTY · MCP |
+| <img src="Sources/Mochi/Resources/agent-icons/opencode.png" width="18" height="18" align="absmiddle" /> &nbsp;**OpenCode** | `opencode` | `opencode` | ACP · Stream JSON · PTY · MCP |
+| <img src="Sources/Mochi/Resources/agent-icons/gemini-cli.png" width="18" height="18" align="absmiddle" /> &nbsp;**Antigravity** | `antigravity` | `agy`, `antigravity` | ACP · PTY · MCP |
+| <img src="Sources/Mochi/Resources/agent-icons/cursor.png" width="18" height="18" align="absmiddle" /> &nbsp;**Cursor Agent** | `cursor` | `cursor-agent`, `agent` | PTY · MCP |
+| <img src="Sources/Mochi/Resources/agent-icons/pi.png" width="18" height="18" align="absmiddle" /> &nbsp;**Pi** | `pi` | `pi` | ACP · Stream JSON · PTY · MCP |
 
-也可以在设置中添加自定义 **Agent Profile**，基于已有引擎覆盖启动命令与环境变量。
+> 也可以在设置中添加自定义 **Agent Profile**，基于上述任意引擎挂载自定义的启动命令与环境变量。
 
-## 功能概览
-
-- **刘海面板与快捷键**：默认使用 `⌥ + Space` 唤出，支持悬停展开、全屏应用自动收起、开机自启以及中/英文界面切换。
-- **统一会话控制**：支持在对话中切换模型、推理强度、运行模式与审批策略，提供 `/` 斜杠命令补全、思维链折叠与 Markdown 代码高亮。
-- **隔离与安全确认**：支持 Git Worktree 独立分支运行与 Checkpoint 检查点回滚，文件写入及命令执行等高危操作会触发交互式二次确认。
-- **内置终端与扩展**：内嵌基于 `xterm.js` 与 `node-pty` 的双向终端，支持 Skills / Plugins / MCP 扩展安装管理及本地使用热力图统计。
-- **更新检查**：通过仓库根目录的 [`version.json`](version.json) 检查新版本。
+---
 
 ## 快速开始
 
-### 环境要求
+### 运行环境
 
-- macOS 14.0 (Sonoma) 或更高版本
-- Swift 5.9+（Xcode 15+ 或 Command Line Tools）
-- Node.js 20+ 与 npm（仅源码构建时需要；打包生成的 `Mochi.app` 已内嵌精简版 Node.js 运行时）
+- **系统**：macOS 14.0 (Sonoma) 或更高版本
+- **构建工具**：Swift 5.9+（Xcode 15+ 或 Command Line Tools）、Node.js 20+ 与 npm
+- **前置准备**：本机至少安装并登录任意一款受支持的 CLI Agent（如 `claude`、`codex`、`opencode` 等）
 
-### 打包独立应用
+### 构建并运行独立应用
+
+打包脚本 [`scripts/package-app.sh`](scripts/package-app.sh) 会编译本地 Gateway 与 Swift Release 版本，并将精简版 Node.js 运行时内嵌进应用包，生成的 `Mochi.app` 可直接运行：
 
 ```bash
 npm install --prefix gateway
@@ -43,39 +111,66 @@ npm run package
 open ./build/Mochi.app
 ```
 
-打包脚本 [`scripts/package-app.sh`](scripts/package-app.sh) 会编译 Gateway 产物与 Swift Release 二进制，并将 Node.js 运行时一并打入 `build/Mochi.app`。
-
-### 源码调试与测试
+### 源码开发与运行
 
 ```bash
-# 构建 Gateway 与 Swift 客户端
+# 安装网关依赖并构建全部目标
 npm install --prefix gateway
 npm run build:all
 
-# 启动桌面客户端（会自动拉起本地 Gateway）
+# 启动 macOS 客户端（会自动拉起本地 Gateway）
 swift run Mochi
-
-# 运行全部测试（Gateway 类型检查/单测 + Swift 单测）
-npm test
 ```
 
-## 项目结构
+---
 
-- [`Sources/Mochi/`](Sources/Mochi)：Swift / AppKit / SwiftUI 原生客户端（刘海窗口、会话视图、终端、设置、更新检查与 Gateway 进程管理）。
-- [`gateway/`](gateway)：TypeScript 本地守护网关（Agent 发现、ACP/CLI 适配、PTY 多路复用、Worktree 与 Checkpoint 管理、扩展安装与本地统计）。
-- [`shared/protocol.ts`](shared/protocol.ts)：客户端与网关共享的接口与事件协议定义。
-- [`Tests/MochiTests/`](Tests/MochiTests) 与 [`gateway/tests/`](gateway/tests)：客户端与网关测试套件。
+## 开发者参考
 
-## 配置文件
+<details>
+<summary><strong>目录结构与本地架构</strong></summary>
 
-- `~/.config/mochi/config.json`：客户端偏好设置（`activeProviderId`、`workspacePath`、`globalHotkey`、`appLanguage`、`autoExpandOnHover`、`autoCollapseOnFullScreen`、`autoCheckForUpdates` 等）。
-- `~/.cache/mochi/settings.json`：Gateway 运行时配置（如自定义 `agentProfiles`）。
+Mochi 采用 **原生客户端 + 本地守护网关** 的双进程结构，两者通过本地回环地址 `127.0.0.1:4096`（HTTP / SSE / WebSocket）通信：
+
+- [`Sources/Mochi/`](Sources/Mochi) — Swift / AppKit / SwiftUI 原生客户端，负责刘海悬浮窗交互、全局热键、Markdown 与 Diff 渲染、内置终端、设置面板及自动更新检查（[`version.json`](version.json)）。
+- [`gateway/`](gateway) — TypeScript / Node.js 本地守护网关，负责 CLI Agent 自动发现、ACP 与流式协议适配、`node-pty` 终端多路复用、Git Worktree 隔离、Checkpoint 回滚、扩展安装以及本地统计。
+- [`shared/protocol.ts`](shared/protocol.ts) — 客户端与网关共享的类型与事件协议定义。
+- [`Tests/MochiTests/`](Tests/MochiTests) & [`gateway/tests/`](gateway/tests) — Swift 与 Gateway 测试套件。
+
+</details>
+
+<details>
+<summary><strong>配置文件位置</strong></summary>
+
+- `~/.config/mochi/config.json`：客户端配置（`activeProviderId`、`workspacePath`、`globalHotkey`、`appLanguage`、`autoExpandOnHover`、`autoCollapseOnFullScreen`、`autoCheckForUpdates` 等）。
+- `~/.cache/mochi/settings.json`：Gateway 运行时配置（例如自定义 `agentProfiles`）。
 - `~/.config/mochi/sessions.json`：本地会话历史记录。
 
-## 相关文档
+</details>
 
-- [架构与演进文档索引](docs/README.md)
-- [贡献指南](CONTRIBUTING.md)
-- [安全策略](SECURITY.md)
-- [行为准则](CODE_OF_CONDUCT.md)
-- [MIT License](LICENSE)
+<details>
+<summary><strong>测试与验证命令</strong></summary>
+
+```bash
+# 运行全部测试（Gateway 类型检查/单测 + Swift 单测）
+npm test
+
+# 仅验证 Gateway
+npm run typecheck --prefix gateway && npm test --prefix gateway
+
+# 仅验证 Swift 客户端
+swift test
+```
+
+</details>
+
+---
+
+<div align="center">
+
+[架构与演进文档](docs/README.md) &nbsp;&middot;&nbsp;
+[贡献指南](CONTRIBUTING.md) &nbsp;&middot;&nbsp;
+[安全策略](SECURITY.md) &nbsp;&middot;&nbsp;
+[行为准则](CODE_OF_CONDUCT.md) &nbsp;&middot;&nbsp;
+[MIT License](LICENSE)
+
+</div>
