@@ -1,13 +1,20 @@
 <div align="center">
 
-<img src="docs/assets/icon.png" width="88" height="88" alt="Mochi Icon" />
+<img src="docs/assets/mochi-icon.svg" width="96" height="96" alt="Mochi Icon" />
 
 # Mochi
 
-<h3>A Multi-Agent Cockpit Living in Your macOS Notch</h3>
+**A Local Multi-Agent Cockpit Living in Your macOS Notch**
 
 <p>
   <a href="README.md">简体中文</a> &nbsp;|&nbsp; <strong>English</strong>
+</p>
+
+<p>
+  <a href="https://github.com/Wholiver/Mochi/releases/tag/v0.0.1"><img src="https://img.shields.io/badge/release-v0.0.1-111318?style=flat-square&logo=github" alt="Release v0.0.1" /></a>
+  <img src="https://img.shields.io/badge/macOS-14.0%2B%20(Apple%20Silicon)-0F172A?style=flat-square&logo=apple" alt="macOS 14.0+" />
+  <img src="https://img.shields.io/badge/Swift%205.9%20%2B%20TypeScript-1E293B?style=flat-square&logo=swift" alt="Swift + TypeScript" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981?style=flat-square" alt="MIT License" /></a>
 </p>
 
 <p>
@@ -16,24 +23,20 @@
 </p>
 
 <p>
-  <a href="#quick-start">Quick Start</a>
+  <a href="#installation--quick-start">Installation</a>
   &nbsp;&middot;&nbsp;
   <a href="#why-mochi">Why Mochi</a>
   &nbsp;&middot;&nbsp;
-  <a href="#core-experience">Core Experience</a>
+  <a href="#core-capabilities">Capabilities</a>
   &nbsp;&middot;&nbsp;
   <a href="#supported-agents">Supported Agents</a>
   &nbsp;&middot;&nbsp;
-  <a href="#developer-reference">Developer Reference</a>
-</p>
-
-<p>
-  <sub>macOS 14.0+ &nbsp;|&nbsp; Version 0.0.1 &nbsp;|&nbsp; MIT License</sub>
+  <a href="#local-architecture">Architecture</a>
 </p>
 
 <br />
 
-<img src="docs/assets/mochi-preview.png" width="760" alt="Mochi macOS Notch Cockpit Preview" />
+<img src="docs/assets/mochi-cockpit-showcase.svg" width="840" alt="Mochi macOS Notch Cockpit Showcase" />
 
 </div>
 
@@ -41,44 +44,44 @@
 
 ## Why Mochi
 
-If your daily workflow spans Claude Code, Codex, OpenCode, or Cursor, you probably juggle multiple terminal tabs, scattered session directories, different config formats for models or MCPs, and manual `git checkout` rollbacks when an agent breaks a file.
+If your daily workflow spans Claude Code, Codex, OpenCode, or Cursor, your work is often fragmented across terminal tabs, scattered session directories, and incompatible config files.
 
-**Mochi is designed as a restrained native desktop entry point:**
+**Mochi is a restrained, native, zero-cloud desktop entry point:**
 
-- **Not another cloud wrapper** — Reuses the CLI agents already installed and authenticated on your Mac; all inference and file operations happen directly on your machine.
-- **Zero wasted screen space** — Tucks quietly into your MacBook's top notch when idle, slides out on hotkey or hover, and auto-hides when using full-screen apps.
-- **Full control in one place** — Model switching, reasoning effort, approval policies for risky commands, Git Worktree isolation, and Checkpoint rollbacks all live in one unified UI.
+- **100% Local Execution** — Reuses the CLI agents already installed and authenticated on your Mac. Inference, credentials, and file edits stay on your machine.
+- **Zero Wasted Screen Space** — Rests quietly in your MacBook's top notch (or pill cutout), expands on `⌥ + Space` or hover, and auto-hides during full-screen apps.
+- **Unified Control Plane** — Model & reasoning effort switching, interactive confirmations for risky commands, Git Worktree isolation, Checkpoint rollbacks, and an embedded terminal all live in one place.
 
 ---
 
-## Core Experience
+## Core Capabilities
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <h4>Native Notch Cockpit</h4>
       <p>
-        Built with Swift and AppKit as a floating notch panel supporting <code>⌥ + Space</code> global hotkey, hover-to-expand, full-screen auto-collapse, bilingual (EN/ZH) UI, and appearance customization.
+        Built with Swift and AppKit, adapting to both physical notches and pill cutouts. Supports <code>⌥ + Space</code> global hotkey, hover-to-expand, resizable height, full-screen auto-collapse, and EN/ZH localization.
       </p>
     </td>
     <td width="50%" valign="top">
-      <h4>Seamless Multi-Agent Switching</h4>
+      <h4>Multi-Agent Orchestration</h4>
       <p>
-        Automatically discovers installed CLIs and auth states. Switch engines, models, reasoning effort, run modes, and approval policies right from the composer, with <code>/</code> slash command completion and custom Agent Profiles.
+        Automatically discovers installed CLIs and auth status. Switch engines, models, reasoning effort, and approval policies from one composer, with <code>/</code> slash commands and custom Agent Profiles.
       </p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h4>Auditable &amp; Reversible Execution</h4>
+      <h4>Auditable &amp; Reversible Runs</h4>
       <p>
-        Supports collapsible reasoning traces, Markdown syntax highlighting, and tool call tracking. Prompts for interactive confirmation on file writes or shell commands, backed by Git Worktree isolation and Checkpoints.
+        Collapsible reasoning traces, Markdown syntax highlighting, tool call tracking, and Diff previews. Prompts for confirmation before file writes or shell execution, backed by Git Worktree isolation and Checkpoints.
       </p>
     </td>
     <td width="50%" valign="top">
       <h4>Embedded Terminal &amp; Extensions</h4>
       <p>
-        Includes a bidirectional terminal powered by <code>xterm.js</code> and <code>node-pty</code> whenever you want direct CLI control, plus a unified manager for Skills, Plugins, MCP servers, and a local activity heatmap.
+        Includes a bidirectional terminal powered by <code>xterm.js</code> and <code>node-pty</code> whenever you need direct CLI control, plus unified management for Skills, Plugins, MCP servers, and a local activity heatmap.
       </p>
     </td>
   </tr>
@@ -88,7 +91,7 @@ If your daily workflow spans Claude Code, Codex, OpenCode, or Cursor, you probab
 
 ## Supported Agents
 
-Mochi's local Gateway automatically probes your local CLI environment and auth status on startup (defined in [`gateway/src/discovery/agents.ts`](gateway/src/discovery/agents.ts)):
+Mochi's local Gateway automatically probes your CLI environment and auth status on startup (defined in [`gateway/src/discovery/agents.ts`](gateway/src/discovery/agents.ts)):
 
 | Agent | Provider ID | CLI Command | Protocols |
 | :--- | :--- | :--- | :--- |
@@ -103,43 +106,16 @@ Mochi's local Gateway automatically probes your local CLI environment and auth s
 
 ---
 
-## Quick Start
+## Local Architecture
 
-### Requirements
+Mochi uses a **Native Swift Client + Local TypeScript Daemon Gateway** dual-process architecture communicating over loopback `127.0.0.1:4096` (HTTP / SSE / WebSocket):
 
-- **OS**: macOS 14.0 (Sonoma) or later
-- **Build Tools**: Swift 5.9+ (Xcode 15+ or Command Line Tools), Node.js 20+ & npm
-- **Prerequisite**: At least one supported CLI Agent installed and authenticated locally (e.g. `claude`, `codex`, `opencode`, etc.)
-
-### Build & Run Standalone App
-
-The packaging script [`scripts/package-app.sh`](scripts/package-app.sh) builds both the local Gateway and the Swift Release binary, bundling a slim Node.js runtime into `Mochi.app`:
-
-```bash
-npm install --prefix gateway
-npm run package
-open ./build/Mochi.app
-```
-
-### Build & Run from Source
-
-```bash
-# Install Gateway dependencies and build all targets
-npm install --prefix gateway
-npm run build:all
-
-# Launch the macOS client (automatically starts the local Gateway)
-swift run Mochi
-```
-
----
-
-## Developer Reference
+<div align="center">
+  <img src="docs/assets/mochi-architecture.svg" width="840" alt="Mochi Dual-Process Local Architecture" />
+</div>
 
 <details>
-<summary><strong>Directory Structure &amp; Local Architecture</strong></summary>
-
-Mochi uses a **native client + local daemon gateway** dual-process architecture communicating over loopback `127.0.0.1:4096` (HTTP / SSE / WebSocket):
+<summary><strong>Directory Structure</strong></summary>
 
 - [`Sources/Mochi/`](Sources/Mochi) — Swift / AppKit / SwiftUI native client handling notch interactions, global hotkeys, Markdown & Diff rendering, embedded terminal, settings, and update checks ([`version.json`](version.json)).
 - [`gateway/`](gateway) — TypeScript / Node.js local daemon gateway handling CLI discovery, ACP & stream adapters, `node-pty` multiplexing, Git Worktree isolation, Checkpoint rollbacks, extension installation, and local telemetry.
@@ -147,6 +123,41 @@ Mochi uses a **native client + local daemon gateway** dual-process architecture 
 - [`Tests/MochiTests/`](Tests/MochiTests) & [`gateway/tests/`](gateway/tests) — Swift and Gateway test suites.
 
 </details>
+
+---
+
+## Installation & Quick Start
+
+### Option 1: Download Prebuilt DMG (Recommended)
+
+Download `Mochi-0.0.1-arm64.dmg` (Apple Silicon / macOS 14.0+) from [GitHub Releases](https://github.com/Wholiver/Mochi/releases/latest), open it, and drag `Mochi.app` into `Applications`.
+
+> [!NOTE]
+> **First-Launch Gatekeeper Notice**: This release uses ad-hoc signing (not notarized by Apple). If macOS reports `"Mochi.app is damaged"` or `"developer cannot be verified"`, drag `Mochi.app` to `/Applications` and run the command below in Terminal (a full bilingual troubleshooting guide is also included inside the DMG):
+> ```bash
+> xattr -cr /Applications/Mochi.app
+> ```
+
+### Option 2: Build & Run from Source
+
+**Requirements**: macOS 14.0+, Swift 5.9+ (Xcode 15+ or Command Line Tools), Node.js 20+, and at least one supported CLI Agent installed locally.
+
+```bash
+# 1. Install Gateway dependencies
+npm install --prefix gateway
+
+# 2a. Package standalone macOS app (bundles slim Node.js + Gateway)
+npm run package
+open ./build/Mochi.app
+
+# 2b. Or build & run in dev mode
+npm run build:all
+swift run Mochi
+```
+
+---
+
+## Developer Reference
 
 <details>
 <summary><strong>Configuration Paths</strong></summary>
@@ -175,23 +186,16 @@ swift test
 
 ---
 
-## Contributing & Feedback
+## Contributing
 
-Mochi welcomes contributions of all kinds! Whether you found a bug, want support for a new CLI Agent, or want to polish the notch UI:
-
-- **Found an issue or have an idea?** Please [open an Issue](https://github.com/Wholiver/Mochi/issues/new/choose) using our structured forms (Bug Report, Feature Request, or Agent Adapter).
-- **Want to contribute code or docs?** We warmly encourage you to submit a [Pull Request](https://github.com/Wholiver/Mochi/pulls)! Please read our [Contributing Guide](CONTRIBUTING.en.md) and follow the PR template.
-
----
+Contributions are welcome! [Open an Issue](https://github.com/Wholiver/Mochi/issues/new/choose) for bug reports, feature requests, or new Agent adapters, or read our [Contributing Guide](CONTRIBUTING.en.md) and submit a [Pull Request](https://github.com/Wholiver/Mochi/pulls).
 
 <div align="center">
-
-[Open Issue](https://github.com/Wholiver/Mochi/issues/new/choose) &nbsp;&middot;&nbsp;
-[Submit PR](https://github.com/Wholiver/Mochi/pulls) &nbsp;&middot;&nbsp;
-[Architecture Docs](docs/README.md) &nbsp;&middot;&nbsp;
-[Contributing](CONTRIBUTING.en.md) &nbsp;&middot;&nbsp;
-[Security Policy](SECURITY.md) &nbsp;&middot;&nbsp;
-[Code of Conduct](CODE_OF_CONDUCT.md) &nbsp;&middot;&nbsp;
-[MIT License](LICENSE)
-
+  <br />
+  <a href="https://github.com/Wholiver/Mochi/releases">Releases</a> &nbsp;&middot;&nbsp;
+  <a href="docs/README.md">Architecture Docs</a> &nbsp;&middot;&nbsp;
+  <a href="CONTRIBUTING.en.md">Contributing</a> &nbsp;&middot;&nbsp;
+  <a href="SECURITY.md">Security Policy</a> &nbsp;&middot;&nbsp;
+  <a href="CODE_OF_CONDUCT.md">Code of Conduct</a> &nbsp;&middot;&nbsp;
+  <a href="LICENSE">MIT License</a>
 </div>

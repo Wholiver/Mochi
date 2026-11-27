@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 440" width="880" height="440" fill="none">
+  <title>Mochi macOS Notch Cockpit Showcase</title>
+  <defs>
+    <linearGradient id="bg-desktop" x1="0" y1="0" x2="880" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0D0F14" />
+      <stop offset="55%" stop-color="#131722" />
+      <stop offset="100%" stop-color="#0B0D12" />
+    </linearGradient>
+    <radialGradient id="glow-center" cx="440" cy="80" r="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.20" />
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="panel-bg" x1="440" y1="28" x2="440" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F1015" />
+      <stop offset="100%" stop-color="#161820" />
+    </linearGradient>
+    <linearGradient id="panel-stroke" x1="440" y1="28" x2="440" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.07" />
+    </linearGradient>
+    <linearGradient id="accent-btn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="100%" stop-color="#CBD5E1" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Frame -->
+  <rect x="1" y="1" width="878" height="438" rx="20" fill="url(#bg-desktop)" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5" />
+  <rect x="1" y="1" width="878" height="438" rx="20" fill="url(#glow-center)" />
+
+  <!-- Subtle macOS Menu Bar -->
+  <rect x="1" y="1" width="878" height="28" rx="20" fill="#090A0D" fill-opacity="0.85" />
+  <rect x="1" y="16" width="878" height="13" fill="#090A0D" fill-opacity="0.85" />
+  <line x1="1" y1="29" x2="879" y2="29" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+
+  <!-- Menu Bar Left Items -->
+  <circle cx="24" cy="15" r="4.5" fill="#E2E8F0" fill-opacity="0.85" />
+  <text x="42" y="19" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" font-weight="600">Mochi</text>
+  <text x="90" y="19" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">File</text>
+  <text x="122" y="19" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">Edit</text>
+  <text x="156" y="19" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">Workspace</text>
+
+  <!-- Menu Bar Right Items -->
+  <rect x="734" y="8" width="54" height="14" rx="7" fill="#10B981" fill-opacity="0.14" stroke="#10B981" stroke-opacity="0.35" stroke-width="1" />
+  <circle cx="743" cy="15" r="2.5" fill="#10B981" />
+  <text x="750" y="18.5" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">:4096</text>
+  <text x="802" y="19" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">⌥ Space</text>
+
+  <!-- Left Collapsed Pill Callout -->
+  <g transform="translate(26, 62)">
+    <text x="0" y="0" fill="#64748B" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10" font-weight="600" letter-spacing="0.06em">IDLE PILL STATE</text>
+    <rect x="0" y="12" width="144" height="28" rx="14" fill="#090A0D" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1" />
+    <!-- Mini squircle mascot -->
+    <rect x="10" y="18" width="16" height="16" rx="5" fill="#FFFFFF" />
+    <circle cx="15" cy="24.5" r="1.5" fill="#111318" />
+    <circle cx="20.5" cy="24.5" r="1.5" fill="#111318" />
+    <text x="34" y="29.5" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="500">Mochi</text>
+    <circle cx="128" cy="26" r="3" fill="#10B981" />
+  </g>
+
+  <!-- Right Worktree / Safety Callout -->
+  <g transform="translate(710, 62)">
+    <text x="0" y="0" fill="#64748B" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10" font-weight="600" letter-spacing="0.06em">SAFETY &amp; ISOLATION</text>
+    <rect x="0" y="12" width="144" height="58" rx="10" fill="#12151E" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1" />
+    <circle cx="14" cy="29" r="3.5" fill="#38BDF8" />
+    <text x="24" y="32.5" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="500">Git Worktree Ready</text>
+    <circle cx="14" cy="51" r="3.5" fill="#F59E0B" />
+    <text x="24" y="54.5" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5">Checkpoint Guard</text>
+  </g>
+
+  <!-- Main Expanded Notch Cockpit Window -->
+  <path d="M 196 29 L 684 29 L 684 374 C 684 388 674 398 660 398 L 220 398 C 206 398 196 388 196 374 Z" fill="url(#panel-bg)" stroke="url(#panel-stroke)" stroke-width="1.2" />
+
+  <!-- Physical Notch Cutout at Top Center -->
+  <path d="M 382 29 L 498 29 L 492 49 C 490 54 486 56 480 56 L 400 56 C 394 56 390 54 388 49 Z" fill="#050608" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1" />
+  <circle cx="440" cy="42" r="3.5" fill="#1E293B" stroke="#334155" stroke-width="1" />
+  <circle cx="440" cy="42" r="1.5" fill="#38BDF8" fill-opacity="0.7" />
+
+  <!-- Top Ears inside Notch Panel -->
+  <!-- Left Ear: Mascot + Agent Selector -->
+  <rect x="212" y="38" width="24" height="24" rx="7" fill="#FFFFFF" />
+  <circle cx="219.5" cy="47.5" r="2.2" fill="#111318" />
+  <circle cx="227.5" cy="47.5" r="2.2" fill="#111318" />
+  <rect x="244" y="38" width="124" height="24" rx="8" fill="#1B1E28" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1" />
+  <circle cx="256" cy="50" r="3.5" fill="#D97757" />
+  <text x="266" y="54" fill="#F1F5F9" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11" font-weight="600">Claude Code</text>
+  <text x="348" y="53.5" fill="#64748B" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10">▾</text>
+
+  <!-- Right Ear: Navigation Tabs -->
+  <rect x="512" y="38" width="156" height="24" rx="8" fill="#181B24" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+  <rect x="515" y="41" width="40" height="18" rx="6" fill="#2A2F3D" />
+  <text x="524" y="53.5" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="600">Chat</text>
+  <text x="562" y="53.5" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5">Term</text>
+  <text x="598" y="53.5" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5">Files</text>
+  <text x="633" y="53.5" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5">MCP</text>
+
+  <line x1="212" y1="74" x2="668" y2="74" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="1" />
+
+  <!-- Chat Thread Area -->
+  <!-- User Bubble -->
+  <rect x="380" y="88" width="288" height="32" rx="10" fill="#232836" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+  <text x="394" y="108" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">Refactor the hover debounce and verify swift test</text>
+
+  <!-- Thinking Trace Pill -->
+  <rect x="212" y="134" width="198" height="24" rx="7" fill="#171A23" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+  <circle cx="225" cy="146" r="3" fill="#818CF8" />
+  <text x="235" y="150" fill="#A5B4FC" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="500">Thinking · 1.8s</text>
+  <text x="318" y="150" fill="#64748B" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10">3 steps ▸</text>
+
+  <!-- Tool Call Card -->
+  <rect x="212" y="168" width="456" height="58" rx="10" fill="#141720" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1" />
+  <circle cx="227" cy="184" r="4" fill="#10B981" />
+  <text x="238" y="188" fill="#E2E8F0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">edit_file</text>
+  <text x="296" y="188" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">Sources/Mochi/UI/NotchWindowManager.swift</text>
+  <rect x="614" y="175" width="42" height="18" rx="5" fill="#10B981" fill-opacity="0.14" />
+  <text x="621" y="187.5" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">+11 -2</text>
+
+  <line x1="224" y1="200" x2="656" y2="200" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1" />
+  <circle cx="227" cy="213" r="4" fill="#10B981" />
+  <text x="238" y="216.5" fill="#E2E8F0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">swift test</text>
+  <text x="306" y="216.5" fill="#6EE7B7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5">27/27 tests passed (6.5s)</text>
+
+  <!-- Assistant Reply -->
+  <text x="214" y="248" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">Updated the hover-leave debounce guard and verified all 27 Swift tests pass.</text>
+  <text x="214" y="266" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">Ready to create a checkpoint or open a terminal in this worktree.</text>
+
+  <!-- Quick Action Chips -->
+  <rect x="212" y="282" width="96" height="22" rx="6" fill="#1A1E29" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1" />
+  <text x="223" y="296.5" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10">View Diff</text>
+  <rect x="316" y="282" width="112" height="22" rx="6" fill="#1A1E29" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1" />
+  <text x="327" y="296.5" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10">Save Checkpoint</text>
+
+  <!-- Composer Input Box -->
+  <rect x="212" y="318" width="456" height="66" rx="12" fill="#191C26" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+  <text x="226" y="339" fill="#64748B" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">Ask Mochi, drop files, or type / for commands...</text>
+
+  <!-- Composer Bottom Toolbar -->
+  <rect x="224" y="355" width="76" height="20" rx="6" fill="#232836" />
+  <text x="234" y="368.5" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">Sonnet 4.5</text>
+
+  <rect x="306" y="355" width="66" height="20" rx="6" fill="#232836" />
+  <text x="315" y="368.5" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="9.5">Effort: High</text>
+
+  <rect x="378" y="355" width="78" height="20" rx="6" fill="#232836" />
+  <text x="387" y="368.5" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="9.5">Ask on Edit</text>
+
+  <!-- Send Button -->
+  <rect x="634" y="353" width="24" height="24" rx="7" fill="url(#accent-btn)" />
+  <path d="M 646 370 L 646 360 M 642 364 L 646 360 L 650 364" stroke="#0F172A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Bottom Caption -->
+  <text x="440" y="422" text-anchor="middle" fill="#64748B" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">100% Local Execution · Native Swift/AppKit Cockpit · Loopback Gateway (127.0.0.1:4096)</text>
+</svg>

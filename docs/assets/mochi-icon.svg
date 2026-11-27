@@ -1,0 +1,231 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <title>Mochi macOS App Icon</title>
+  <desc>A 1024x1024 modern semi-flat macOS app icon based on the minimalist white squircle mascot with upper-left glancing eyes, featuring Apple HIG squircle proportions, a satin obsidian base, clean off-white soft gradient shading, and subtle tactile depth.</desc>
+
+  <defs>
+    <!-- ============================================================ -->
+    <!-- 1. 裁剪路径 (macOS 标准 824x824 连续超椭圆 & 吉祥物轮廓)        -->
+    <!-- ============================================================ -->
+    <clipPath id="clip-macos-squircle">
+      <path d="M 348 100 L 676 100 C 858 100 924 166 924 348 L 924 676 C 924 858 858 924 676 924 L 348 924 C 166 924 100 858 100 676 L 100 348 C 100 166 166 100 348 100 Z" />
+    </clipPath>
+
+    <clipPath id="clip-mascot-body">
+      <path d="M 412 218 L 612 218 C 742 218 800 276 800 406 L 800 618 C 800 748 742 806 612 806 L 412 806 C 282 806 224 748 224 618 L 224 406 C 224 276 282 218 412 218 Z" />
+    </clipPath>
+
+    <!-- ============================================================ -->
+    <!-- 2. 底座与环境光渐变 (克制的哑光曜石黑，干净利落)                 -->
+    <!-- ============================================================ -->
+    <linearGradient id="base-obsidian-grad" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22242A" />
+      <stop offset="42%" stop-color="#15161B" />
+      <stop offset="100%" stop-color="#0E0F12" />
+    </linearGradient>
+
+    <!-- 极柔和的顶部环境微光 -->
+    <radialGradient id="base-top-light" cx="512" cy="110" r="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.015" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 吉祥物背后微弱的氛围承托光 -->
+    <radialGradient id="base-ambient-glow" cx="512" cy="512" r="370" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.06" />
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.015" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- macOS 标志性细微玻璃内描边 -->
+    <linearGradient id="base-rim-stroke" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26" />
+      <stop offset="20%" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="82%" stop-color="#FFFFFF" stop-opacity="0.03" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.11" />
+    </linearGradient>
+
+    <!-- ============================================================ -->
+    <!-- 3. 吉祥物本体渐变 (轻质感扁平：干净透亮，保留微弱明暗过渡)        -->
+    <!-- ============================================================ -->
+    <linearGradient id="mascot-surface-grad" x1="512" y1="218" x2="512" y2="806" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="58%" stop-color="#FCFCFB" />
+      <stop offset="88%" stop-color="#F2F1EE" />
+      <stop offset="100%" stop-color="#E9E7E2" />
+    </linearGradient>
+
+    <!-- 轻柔顶光面，避免平铺纯白显得呆板 -->
+    <radialGradient id="mascot-top-sheen" cx="460" cy="260" r="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55" />
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 极浅底部边缘微影，保留克制的厚度感 -->
+    <linearGradient id="mascot-bottom-depth" x1="512" y1="700" x2="512" y2="806" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6E6A65" stop-opacity="0" />
+      <stop offset="100%" stop-color="#5E5A55" stop-opacity="0.08" />
+    </linearGradient>
+
+    <!-- 细微倒角内描边 (上亮下微暗，塑造轻盈卡片/微立体边缘) -->
+    <linearGradient id="mascot-bevel-stroke" x1="512" y1="218" x2="512" y2="806" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.30" />
+      <stop offset="78%" stop-color="#9A968F" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#7A766F" stop-opacity="0.14" />
+    </linearGradient>
+
+    <!-- ============================================================ -->
+    <!-- 4. 眼眸渐变 (哑光深墨色，去除高光水珠，保留细腻光泽过渡)         -->
+    <!-- ============================================================ -->
+    <linearGradient id="eye-ink-grad" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#22242B" />
+      <stop offset="40%" stop-color="#131418" />
+      <stop offset="100%" stop-color="#090A0C" />
+    </linearGradient>
+
+    <!-- 极轻的上部丝缎微光，保证不死黑但不显油亮 -->
+    <linearGradient id="eye-satin-sheen" x1="0.3" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.02" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- ============================================================ -->
+    <!-- 5. 滤镜定义 (干净克制的 macOS 悬浮投影)                         -->
+    <!-- ============================================================ -->
+    <filter id="filter-macos-shadow" x="-20%" y="-20%" width="140%" height="145%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="20" result="blur-lg" />
+      <feOffset in="blur-lg" dx="0" dy="18" result="off-lg" />
+      <feColorMatrix in="off-lg" type="matrix"
+        values="0 0 0 0 0
+                0 0 0 0 0
+                0 0 0 0 0
+                0 0 0 0.30 0" result="shadow-lg" />
+
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6" result="blur-sm" />
+      <feOffset in="blur-sm" dx="0" dy="5" result="off-sm" />
+      <feColorMatrix in="off-sm" type="matrix"
+        values="0 0 0 0 0
+                0 0 0 0 0
+                0 0 0 0 0
+                0 0 0 0.18 0" result="shadow-sm" />
+
+      <feMerge>
+        <feMergeNode in="shadow-lg" />
+        <feMergeNode in="shadow-sm" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <!-- 吉祥物轻悬浮投影：收窄扩散、降低浓重感，更贴近现代扁平微抬升 -->
+    <filter id="filter-mascot-shadow" x="-25%" y="-25%" width="150%" height="155%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="18" result="m-blur-lg" />
+      <feOffset in="m-blur-lg" dx="0" dy="16" result="m-off-lg" />
+      <feColorMatrix in="m-off-lg" type="matrix"
+        values="0 0 0 0 0
+                0 0 0 0 0
+                0 0 0 0 0
+                0 0 0 0.44 0" result="m-shadow-lg" />
+
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="m-blur-sm" />
+      <feOffset in="m-blur-sm" dx="0" dy="4" result="m-off-sm" />
+      <feColorMatrix in="m-off-sm" type="matrix"
+        values="0 0 0 0 0
+                0 0 0 0 0
+                0 0 0 0 0
+                0 0 0 0.26 0" result="m-shadow-sm" />
+
+      <feMerge>
+        <feMergeNode in="m-shadow-lg" />
+        <feMergeNode in="m-shadow-sm" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- ============================================================ -->
+  <!-- Layer 1: macOS 图标底座 (824x824 连续圆角 + Dock 投影)          -->
+  <!-- ============================================================ -->
+  <g id="layer-macos-base" filter="url(#filter-macos-shadow)">
+    <path
+      d="M 348 100 L 676 100 C 858 100 924 166 924 348 L 924 676 C 924 858 858 924 676 924 L 348 924 C 166 924 100 858 100 676 L 100 348 C 100 166 166 100 348 100 Z"
+      fill="url(#base-obsidian-grad)"
+    />
+  </g>
+
+  <!-- ============================================================ -->
+  <!-- 内部视觉层 (严格裁剪在 macOS Squircle 轮廓内)                   -->
+  <!-- ============================================================ -->
+  <g id="layer-macos-content" clip-path="url(#clip-macos-squircle)">
+    <!-- 柔克制的顶光与背景微光 -->
+    <rect x="100" y="100" width="824" height="824" fill="url(#base-top-light)" />
+    <circle cx="512" cy="512" r="370" fill="url(#base-ambient-glow)" />
+
+    <!-- ============================================================ -->
+    <!-- Layer 2: 吉祥物轻悬浮投影                                      -->
+    <!-- ============================================================ -->
+    <g id="mascot-drop-shadow" filter="url(#filter-mascot-shadow)">
+      <path
+        d="M 412 218 L 612 218 C 742 218 800 276 800 406 L 800 618 C 800 748 742 806 612 806 L 412 806 C 282 806 224 748 224 618 L 224 406 C 224 276 282 218 412 218 Z"
+        fill="#FFFFFF"
+      />
+    </g>
+
+    <!-- ============================================================ -->
+    <!-- Layer 3: 吉祥物主体 (微渐变白面 + 精致细倒角边缘)               -->
+    <!-- ============================================================ -->
+    <g id="layer-mascot-body" clip-path="url(#clip-mascot-body)">
+      <!-- 主表面微渐变 -->
+      <rect x="224" y="218" width="576" height="588" fill="url(#mascot-surface-grad)" />
+
+      <!-- 轻柔顶光漫反射 -->
+      <rect x="224" y="218" width="576" height="588" fill="url(#mascot-top-sheen)" />
+
+      <!-- 极轻底部边缘层次阴影 -->
+      <rect x="224" y="700" width="576" height="106" fill="url(#mascot-bottom-depth)" />
+
+      <!-- 精致倒角内描边，赋予微立体触感而不显厚重 -->
+      <path
+        d="M 412 219.5 L 612 219.5 C 741 219.5 798.5 277 798.5 406 L 798.5 618 C 798.5 747 741 804.5 612 804.5 L 412 804.5 C 283 804.5 225.5 747 225.5 618 L 225.5 406 C 225.5 277 283 219.5 412 219.5 Z"
+        stroke="url(#mascot-bevel-stroke)"
+        stroke-width="3"
+      />
+    </g>
+
+    <!-- ============================================================ -->
+    <!-- Layer 4: 忠实还原原图左上透视眼神 (哑光微质感，克制利落)         -->
+    <!-- ============================================================ -->
+    <g id="layer-mascot-eyes">
+      <!-- 外侧左眼 -->
+      <g id="eye-left" transform="translate(312 387) skewY(-13) translate(-312 -387)">
+        <!-- 极细底部边缘高光，带来微弱内嵌质感 -->
+        <rect x="288.5" y="331.5" width="47" height="114" rx="23.5" fill="#FFFFFF" opacity="0.45" />
+        <!-- 哑光深墨胶囊眼本体 -->
+        <rect x="288.5" y="330" width="47" height="114" rx="23.5" fill="url(#eye-ink-grad)" />
+        <!-- 极淡丝缎顶光 -->
+        <rect x="292.5" y="333.5" width="39" height="44" rx="19.5" fill="url(#eye-satin-sheen)" />
+      </g>
+
+      <!-- 内侧右眼 -->
+      <g id="eye-right" transform="translate(478 366) skewY(-3) translate(-478 -366)">
+        <!-- 极细底部边缘高光，带来微弱内嵌质感 -->
+        <rect x="449" y="312.5" width="58" height="110" rx="29" fill="#FFFFFF" opacity="0.45" />
+        <!-- 哑光深墨胶囊眼本体 -->
+        <rect x="449" y="311" width="58" height="110" rx="29" fill="url(#eye-ink-grad)" />
+        <!-- 极淡丝缎顶光 -->
+        <rect x="454" y="314.5" width="48" height="43" rx="21.5" fill="url(#eye-satin-sheen)" />
+      </g>
+    </g>
+
+    <!-- ============================================================ -->
+    <!-- Layer 5: macOS 外轮廓克制玻璃内描边                             -->
+    <!-- ============================================================ -->
+    <path
+      d="M 348 100 L 676 100 C 858 100 924 166 924 348 L 924 676 C 924 858 858 924 676 924 L 348 924 C 166 924 100 858 100 676 L 100 348 C 100 166 166 100 348 100 Z"
+      stroke="url(#base-rim-stroke)"
+      stroke-width="2.5"
+    />
+  </g>
+</svg>
