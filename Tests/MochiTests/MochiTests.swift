@@ -315,12 +315,25 @@ final class MochiTests: XCTestCase {
         state.config.autoExpandOnHover = true
         state.isOptionsMenuOpen = false
         state.isModelSubmenuOpen = false
+        state.activeRightSubmenu = nil
         state.showSettings = false
+        state.showUserCenter = false
+        state.showExtensionCenter = false
+        state.showGeneralSettings = false
+        state.isDraggingNotchHeight = false
+        state.isDraggingFileOverNotch = false
+        state.currentSafetyPrompt = nil
+        state.finishAllThinking()
         state.isExpanded = true
         state.isInputActive = false
+        state.isEditorFocused = false
         manager.window?.makeFirstResponder(nil)
+        XCTAssertNotNil(manager.hostingView, "hostingView should be initialized")
+        XCTAssertFalse(manager.isCurrentlyInInputState(), "should not be in input state")
         manager.handleMouseMoved(at: NSPoint(x: 0, y: 0))
-        try? await Task.sleep(for: .milliseconds(500))
+        for _ in 0..<25 where state.isExpanded {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
         XCTAssertFalse(state.isExpanded, "inactive → mouse leave collapses")
 
         state.isExpanded = true
