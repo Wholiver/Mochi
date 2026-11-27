@@ -42,7 +42,7 @@ Following the deep investigations conducted across all four perspectives and sta
    - **Missing**: Multi-agent Engine Manager (binary path overrides, live version detection, auth state verification for `claude`, `codex`, `opencode`, and custom CLI flags like `--dangerously-skip-permissions` / `--verbose`).
    - **Missing**: ACP / MCP server catalog, 3-tier security sandbox rules (Auto-read vs Ask on bash vs YOLO mode, command pattern blocklists), and environment variable overrides (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, etc.).
 4. **Backend CLI Execution Hardening**:
-   - The bridge needed robust fallback for machines where certain agents are installed in user directories (`/Users/huchenrui/homebrew/bin/claude`, `/Users/huchenrui/.local/bin/codex`, `/Users/huchenrui/.opencode/bin/opencode`), handling non-zero exits gracefully, streaming token-by-token deltas, and emitting structured tool start/result events.
+   - The bridge needed robust fallback for machines where certain agents are installed in user directories (`~/homebrew/bin/claude`, `~/.local/bin/codex`, `~/.opencode/bin/opencode`), handling non-zero exits gracefully, streaming token-by-token deltas, and emitting structured tool start/result events.
 
 ---
 
@@ -128,7 +128,7 @@ Based on the open-source benchmarks (`stablyai/orca`, `Paradev`, `getpaseo/paseo
 | Category | File Path | Action | Description |
 | :--- | :--- | :---: | :--- |
 | **Protocol** | `shared/protocol.ts` | **MODIFY** | Add extended Composer config, ExecutionMode, ThinkingEffort, AgentEngineConfig, and ToolCallBlock schemas. |
-| **Gateway** | `gateway/src/discovery/agents.ts` | **MODIFY** | Scan specific local paths (`/Users/huchenrui/homebrew/bin`, `~/.local/bin`, `~/.opencode/bin`) and probe live versions and auth states. |
+| **Gateway** | `gateway/src/discovery/agents.ts` | **MODIFY** | Scan specific local paths (`~/homebrew/bin`, `~/.local/bin`, `~/.opencode/bin`) and probe live versions and auth states. |
 | **Gateway** | `gateway/src/adapters/claudeAdapter.ts` | **MODIFY** | Enrich stream-json transformer to handle partial messages, structured diff blocks, and robust exit status. |
 | **Gateway** | `gateway/src/session/manager.ts` | **MODIFY** | Pass execution mode (`plan` vs `act`) and reasoning budget into adapter prompts. |
 | **Web** | `web/src/components/StreamingChat.tsx` | **MODIFY** | Complete overhaul: Markdown parser, syntax-highlighted code fences with copy buttons, thinking accordion, structured tool call cards with duration and output collapse, and inline micro-diffs. |
@@ -147,7 +147,7 @@ Based on the open-source benchmarks (`stablyai/orca`, `Paradev`, `getpaseo/paseo
 1. **Step 1: Upgrade Shared Protocol (`shared/protocol.ts`)**:
    - Define `ExecutionMode ('act' | 'plan')`, `ThinkingEffort ('none' | 'low' | 'med' | 'high')`, `ContextMention`, `EngineSettings`, and expanded SSE event payloads.
 2. **Step 2: Upgrade Gateway Discovery & Adapters (`gateway/`)**:
-   - Update `agents.ts` with explicit detection of `/Users/huchenrui/homebrew/bin/claude`, `/Users/huchenrui/.local/bin/codex`, and `/Users/huchenrui/.opencode/bin/opencode`.
+   - Update `agents.ts` with explicit detection of `~/homebrew/bin/claude`, `~/.local/bin/codex`, and `~/.opencode/bin/opencode`.
    - Update `claudeAdapter.ts`, `codexAdapter.ts`, and `session/manager.ts`.
 3. **Step 3: Overhaul Frontend Rendering & Components (`web/`)**:
    - Implement high-fidelity Markdown and code block rendering in `StreamingChat.tsx`.

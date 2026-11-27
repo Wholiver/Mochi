@@ -1011,7 +1011,7 @@ To fulfill the requirements of `AgentClient.swift` and the `web/` HTML5 cockpit,
 
 ## 7. Verification Plan & Handoff Criteria
 
-1. **Auto-Discovery**: Verified against existing local installations on this Mac (`/Users/huchenrui/homebrew/bin/claude`, `/Users/huchenrui/.local/bin/codex`, `/Users/huchenrui/.opencode/bin/opencode`).
+1. **Auto-Discovery**: Verified against existing local installations on this Mac (`~/homebrew/bin/claude`, `~/.local/bin/codex`, `~/.opencode/bin/opencode`).
 2. **ACP Compliance**: Schemas validated against official Zed Industries ACP specifications and JSON-RPC 2.0 specs.
 3. **Telemetry Fidelity**: Verified parser logic against live logs in `~/.claude/projects/`, `~/.claude/history.jsonl`, and `~/.codex/sessions/`.
 4. **Handoff**: Research complete. Proceeding to notify the swarm.

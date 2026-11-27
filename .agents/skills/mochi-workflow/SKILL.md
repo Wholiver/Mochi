@@ -20,7 +20,7 @@ pkill -f "Mochi.app/Contents/Resources/gateway/dist/index.cjs" 2>/dev/null || tr
 sleep 0.5
 
 # 2. 编译 Gateway 并打包独立 macOS App
-cd /Users/huchenrui/roblox && ./scripts/package-app.sh
+cd <repo-root> && ./scripts/package-app.sh
 
 # 3. 重新拉起应用进行实时预览
 open ./build/Mochi.app
@@ -31,7 +31,7 @@ open ./build/Mochi.app
 ### A. Gateway (Node.js / TypeScript)
 
 ```bash
-cd /Users/huchenrui/roblox/gateway
+cd <repo-root>/gateway
 npm run build
 npm test
 ```
@@ -39,7 +39,7 @@ npm test
 ### B. Swift Native 客户端
 
 ```bash
-cd /Users/huchenrui/roblox
+cd <repo-root>
 swift build
 swift test
 ```

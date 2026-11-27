@@ -1,11 +1,30 @@
+# Build outputs
 .build/
 .swiftpm/
 target/
-ZeroPulse.app/
 build/
-.DS_Store
+Mochi.app/
+ZeroPulse.app/
+
+# Node / Gateway
 node_modules/
 gateway/node_modules/
 gateway/dist/
-agent/node_modules/
-server/node_modules/
+
+# Sensitive & local environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.mobileprovision
+
+# Local caches, logs & sidecars
+.DS_Store
+*.log
+.codegraph/
+gateway/.codegraph/
+.metis_sidecars/
+*.zip
+*.dmg

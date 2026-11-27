@@ -32,7 +32,7 @@ Guided by our fundamental architectural philosophy—**never reinvent in-process
 
 3. **Phase 3: Full-Stack Engineering Implementation & QA Verification**:
    - **Shared Protocol (`shared/protocol.ts`)**: Upgraded with `ExecutionMode`, `ThinkingEffort`, `ContextMention`, `DiffHunkFile`, `PlanStepItem`, and `AppSettings`.
-   - **Local Gateway Daemon (`gateway/`)**: Enhanced agent discovery (detecting `/Users/huchenrui/homebrew/bin/claude`, `/Users/huchenrui/.local/bin/codex`, `/Users/huchenrui/.opencode/bin/opencode`), git worktree branch isolation, `/api/settings` REST persistence, and stream-json event piping.
+   - **Local Gateway Daemon (`gateway/`)**: Enhanced agent discovery (detecting `~/homebrew/bin/claude`, `~/.local/bin/codex`, `~/.opencode/bin/opencode`), git worktree branch isolation, `/api/settings` REST persistence, and stream-json event piping.
    - **Transcript Rendering Engine (`web/src/components/StreamingChat.tsx`)**: Rebuilt with rich Markdown parsing, syntax-highlighted code fences with one-click copy, collapsible thinking process accordions with duration badges, structured collapsible tool call cards (`ToolCallPill.tsx`), and micro-diff inspection cards (`InlineDiffHunk.tsx`).
    - **Modern Composer Bar (`web/src/components/ComposerPill.tsx`)**: Upgraded with `⚡ 执行 (Act)` vs `📋 规划 (Plan)` mode switch, `💭 思考` budget cycling, `🌿 Worktree 隔离` toggle, `@` context reference popover (`@git:diff`, `@terminal:output`, `@file`), `/` slash command menu (`/plan`, `/diff`, `/test`, `/clear`), prompt history navigation (Up/Down arrow), and IME composition protection.
    - **Comprehensive Settings Center (`web/src/components/SettingsModal.tsx`)**: Implemented 5-tab architecture (CLI Engines with path/version/auth status, ACP/MCP server registry, 3-tier Security sandboxes, Workspace/API Keys, and Mascot/Hotkey customization).
@@ -112,8 +112,8 @@ roblox/
 ▶ Test 1: AgentDiscoveryService
   ✓ Search paths initialized (42 paths scanned)
   ✓ Candidates discovered (6 candidates registered)
-  ✓ Claude Code candidate found: isAvailable=true, path=/Users/huchenrui/homebrew/bin/claude, version=2.1.220 (Claude Code)
-  ✓ OpenCode candidate found: isAvailable=true, path=/Users/huchenrui/.opencode/bin/opencode
+  ✓ Claude Code candidate found: isAvailable=true, path=~/homebrew/bin/claude, version=2.1.220 (Claude Code)
+  ✓ OpenCode candidate found: isAvailable=true, path=~/.opencode/bin/opencode
 
 ▶ Test 2: LocalTelemetryAggregator
   ✓ 7x19 Heatmap computed: 133 days, total=3378, activeDays=90, streak=3

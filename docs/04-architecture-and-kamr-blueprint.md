@@ -12,9 +12,9 @@
 ## 1. Executive Architecture Synthesis
 
 This blueprint unifies the findings of the three foundational Phase 1 investigations:
-- **Track 1A ([01-current-codebase-audit.md](file:///Users/huchenrui/roblox/docs/01-current-codebase-audit.md))**: Complete static and runtime audit of the Swift desktop shell, AppKit/Carbon window mechanics, and the MacControl MCP desktop automation toolchain.
-- **Track 1B ([02-multi-agent-wrapper-research.md](file:///Users/huchenrui/roblox/docs/02-multi-agent-wrapper-research.md))**: Deep architectural analysis of open-source multi-agent harnesses (`stablyai/orca`, `ParadevAI/Paradev`, `BloopAI/vibe-kanban`, `Nimbalyst`, `emdash`, `toad`), the ACP (Agent Client Protocol) standard specification, `node-pty` stream multiplexing, and on-disk telemetry aggregation.
-- **Track 1C ([03-macos-notch-ux-research.md](file:///Users/huchenrui/roblox/docs/03-macos-notch-ux-research.md))**: Spatial kinematics, spring physics ($\zeta = 0.84$), Claude Design System (CDS) token hierarchies, 7-stop scroll fade masks, and the Bloub Mascot reactive state machine.
+- **Track 1A ([01-current-codebase-audit.md](../docs/01-current-codebase-audit.md))**: Complete static and runtime audit of the Swift desktop shell, AppKit/Carbon window mechanics, and the MacControl MCP desktop automation toolchain.
+- **Track 1B ([02-multi-agent-wrapper-research.md](../docs/02-multi-agent-wrapper-research.md))**: Deep architectural analysis of open-source multi-agent harnesses (`stablyai/orca`, `ParadevAI/Paradev`, `BloopAI/vibe-kanban`, `Nimbalyst`, `emdash`, `toad`), the ACP (Agent Client Protocol) standard specification, `node-pty` stream multiplexing, and on-disk telemetry aggregation.
+- **Track 1C ([03-macos-notch-ux-research.md](../docs/03-macos-notch-ux-research.md))**: Spatial kinematics, spring physics ($\zeta = 0.84$), Claude Design System (CDS) token hierarchies, 7-stop scroll fade masks, and the Bloub Mascot reactive state machine.
 
 ### The Core Architectural Paradigm
 `Mochi` **does not execute its own internal `while (tool_calls)` reasoning loop**. Instead, it serves as a lightweight, ambient, resident **macOS Control Plane** that bridges the physical MacBook Notch (and full-screen displays) to external coding CLI agents (`claude`, `codex`, `gemini`, `opencode`, `cursor`, `aider`) and local desktop automation (`mac-control-mcp`).
