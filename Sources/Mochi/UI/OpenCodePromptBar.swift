@@ -299,8 +299,8 @@ public struct OpenCodePromptBar: View {
                             attachedFiles: $attachedFiles,
                             isFocused: isFocused,
                             placeholder: (activeMode?.id == "plan" || activeMode?.id == "read-only")
-                                ? L10n.t("提出需求，让 Agent 推演只读规划…", "Describe your goal for a read-only plan…")
-                                : L10n.t("说说要我帮你构建或修改什么…", "Ask me to build or edit something…"),
+                                ? L10n.t("规划一下… @插件 /命令", "Plan something… @plugins /commands")
+                                : L10n.t("说点什么… @插件 /命令", "Say something… @plugins /commands"),
                             isSlashMenuOpen: isSlashMenuOpen,
                             onSubmit: onSend,
                         onLayoutChanged: { height, wide, count in

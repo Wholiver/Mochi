@@ -289,7 +289,7 @@
                   spellcheck="false"
                   autocapitalize="off"
                   autocomplete="off"
-                  placeholder="说说要我帮你做什么…"></textarea>
+                  placeholder="说点什么… @插件 /命令"></textarea>
       </div>
     </div>
     <div id="drag-overlay">
@@ -412,7 +412,7 @@
     function defaultPlaceholder() {
       return currentMode === 'shell'
         ? t('运行终端命令…', 'Run a shell command…')
-        : (window._customPlaceholder || t('说说要我帮你做什么…', 'Ask me to do something…'));
+        : (window._customPlaceholder || t('说点什么… @插件 /命令', 'Say something… @plugins /commands'));
     }
 
     function updatePlaceholder() {
