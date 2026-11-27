@@ -25,18 +25,18 @@ jobs:
             const titleRegex = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .{3,}/;
             if (!titleRegex.test(title)) {
               errors.push(
-                '[Error] PR 标题不符合 Conventional Commits 规范。\n' +
-                '   当前标题: "' + title + '"\n' +
-                '   要求格式: <type>(<scope>): <description>\n' +
-                '   允许类型: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert\n' +
-                '   示例: feat(gateway): support gemini cli adapter'
+                '[Error] PR 标题不符合 Conventional Commits 规范 / PR title does not follow Conventional Commits.\n' +
+                '   Current / 当前标题: "' + title + '"\n' +
+                '   Expected / 要求格式: <type>(<scope>): <description>\n' +
+                '   Allowed types / 允许类型: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert\n' +
+                '   Example / 示例: feat(gateway): support gemini cli adapter'
               );
             }
 
             // 2. Strip HTML comments before checking body content
             const bodyWithoutComments = body.replace(/<!--[\s\S]*?-->/g, '').trim();
             if (!bodyWithoutComments) {
-              errors.push('[Error] PR 描述不能为空，请使用仓库提供的 PR 模板填写改动信息。');
+              errors.push('[Error] PR 描述不能为空，请使用仓库 PR 模板填写改动信息。 / PR description cannot be empty; please use the PR template.');
             } else {
               // 3. Check required headings
               const requiredSections = [
@@ -47,44 +47,44 @@ jobs:
               ];
               for (const section of requiredSections) {
                 if (!bodyWithoutComments.includes(section)) {
-                  errors.push(`[Error] PR 描述缺少必填章节: "${section}"`);
+                  errors.push(`[Error] PR 描述缺少必填章节 / Missing required section: "${section}"`);
                 }
               }
 
               // 4. Check at least one type checkbox is selected under "## 改动类型"
-              const typeMatch = bodyWithoutComments.match(/## 改动类型([\s\S]*?)(?=\n## |\s*$)/);
+              const typeMatch = bodyWithoutComments.match(/## 改动类型[^\n]*([\s\S]*?)(?=\n## |\s*$)/);
               if (typeMatch) {
                 const checkedType = /- \[[xX]\]/.test(typeMatch[1]);
                 if (!checkedType) {
-                  errors.push('[Error] 请在 "## 改动类型" 中至少勾选一项改动类型（将 [ ] 改为 [x]）。');
+                  errors.push('[Error] 请在 "## 改动类型 / Type of Change" 中至少勾选一项（将 [ ] 改为 [x]）。 / Please check at least one option under "## 改动类型 / Type of Change".');
                 }
               }
 
               // 5. Check "## 改动说明" has actual content
-              const descMatch = bodyWithoutComments.match(/## 改动说明([\s\S]*?)(?=\n## |\s*$)/);
+              const descMatch = bodyWithoutComments.match(/## 改动说明[^\n]*([\s\S]*?)(?=\n## |\s*$)/);
               if (descMatch) {
                 const descContent = descMatch[1].trim();
                 if (descContent.length < 5) {
-                  errors.push('[Error] 请在 "## 改动说明" 中填写具体的改动背景与方案（至少 5 个字符）。');
+                  errors.push('[Error] 请在 "## 改动说明 / Description" 中填写具体的改动背景与方案（至少 5 个字符）。 / Please provide a meaningful description (>= 5 chars) under "## 改动说明 / Description".');
                 }
               }
 
               // 6. Check "## 提交前自检" items are all checked
-              const checklistMatch = bodyWithoutComments.match(/## 提交前自检([\s\S]*?)(?=\n## |\s*$)/);
+              const checklistMatch = bodyWithoutComments.match(/## 提交前自检[^\n]*([\s\S]*?)(?=\n## |\s*$)/);
               if (checklistMatch) {
                 const unchecked = /- \[ \]/.test(checklistMatch[1]);
                 const checked = /- \[[xX]\]/.test(checklistMatch[1]);
                 if (!checked || unchecked) {
-                  errors.push('[Error] 请完成并勾选 "## 提交前自检" 中的全部确认项。');
+                  errors.push('[Error] 请完成并勾选 "## 提交前自检 / Pre-submission Checklist" 中的全部确认项。 / Please check all items under "## 提交前自检 / Pre-submission Checklist".');
                 }
               }
             }
 
             if (errors.length > 0) {
               core.setFailed(
-                'PR 格式校验未通过（请在编辑 PR 标题或描述后重新触发）：\n\n' +
+                'PR 格式校验未通过（请在编辑 PR 标题或描述后重新触发） / PR format check failed (edit title or description to re-run):\n\n' +
                 errors.join('\n\n')
               );
             } else {
-              core.info('PR 标题与描述格式校验通过。');
+              core.info('PR 标题与描述格式校验通过 / PR title and description format check passed.');
             }

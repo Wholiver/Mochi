@@ -1,5 +1,7 @@
 # Mochi 贡献指南 (Contributing Guide)
 
+**简体中文** | [English](CONTRIBUTING.en.md)
+
 感谢你关注并愿意为 Mochi 贡献力量！无论是提交 Bug 反馈、完善文档、优化 macOS 刘海交互体验，还是新增或改进 Agent Adapter，我们都非常欢迎。
 
 ---

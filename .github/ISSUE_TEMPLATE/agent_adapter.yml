@@ -1,5 +1,5 @@
 name: 新增或改进 CLI Agent 适配 (Agent Adapter)
-description: 申请支持新的 CLI 编码 Agent，或完善现有 Agent 的协议与功能适配
+description: 申请支持新的 CLI 编码 Agent，或完善现有 Agent 的协议与功能适配 / Request a new CLI coding Agent or improve an existing adapter
 title: "[Agent]: "
 labels: ["enhancement", "adapter"]
 body:
@@ -7,12 +7,13 @@ body:
     attributes:
       value: |
         Mochi 的目标是成为本地多 Agent 的统一控制面。欢迎提交你希望接入的新 CLI Agent 或现有 Adapter 的改进需求！
+        Mochi aims to be a unified local cockpit for CLI Agents. Tell us which Agent or adapter improvement you'd like to see!
 
   - type: input
     id: agent_name
     attributes:
       label: CLI Agent 名称与官方仓库 (Agent Name & URL)
-      placeholder: 例如：Gemini CLI (https://github.com/google-gemini/gemini-cli)
+      placeholder: "例如 / e.g.: Gemini CLI (https://github.com/google-gemini/gemini-cli)"
     validations:
       required: true
 
@@ -20,8 +21,8 @@ body:
     id: cli_command
     attributes:
       label: 启动命令与接入协议 (CLI Command & Protocol)
-      description: 说明该 CLI 的可执行命令以及支持的交互协议（ACP / Stream JSON / PTY / MCP）。
-      placeholder: 例如：命令 `gemini`，支持 ACP 与 PTY
+      description: 说明该 CLI 的可执行命令以及支持的交互协议（ACP / Stream JSON / PTY / MCP）。 / Executable command and supported protocols (ACP / Stream JSON / PTY / MCP).
+      placeholder: "例如 / e.g.: `gemini`, supports ACP & PTY"
     validations:
       required: true
 
@@ -29,7 +30,7 @@ body:
     id: capabilities
     attributes:
       label: 期望支持的能力 (Expected Capabilities)
-      description: 说明需要适配哪些能力（例如：自动发现与登录检测、模型/Effort 切换、Slash 命令、工具审批、恢复历史会话等）。
+      description: 说明需要适配哪些能力（例如：自动发现与登录检测、模型/Effort 切换、Slash 命令、工具审批、恢复历史会话等）。 / Expected capabilities (e.g. discovery & auth check, model/effort switching, slash commands, tool approval, session resume).
     validations:
       required: true
 
@@ -38,7 +39,7 @@ body:
     attributes:
       label: 贡献意愿 (Willingness to Contribute)
       options:
-        - 仅提出适配需求
-        - 我愿意参考 gateway/src/adapters/ 提交 PR
+        - 仅提出适配需求 / Requesting support only
+        - 我愿意参考 gateway/src/adapters/ 提交 PR / Willing to submit a PR referencing gateway/src/adapters/
     validations:
       required: true

@@ -2,7 +2,7 @@ blank_issues_enabled: false
 contact_links:
   - name: 阅读贡献指南 (Contributing Guide)
     url: https://github.com/Wholiver/Mochi/blob/master/CONTRIBUTING.md
-    about: 提交 Issue 或 Pull Request 前，建议先了解开发环境、架构说明与规范。
+    about: 提交 Issue 或 Pull Request 前，建议先了解开发环境与规范。 / Please read the dev setup & guidelines before submitting.
   - name: 安全漏洞报告 (Security Policy)
     url: https://github.com/Wholiver/Mochi/blob/master/SECURITY.md
-    about: 请勿在公开 Issue 中披露安全漏洞，请按安全策略中的方式私密反馈。
+    about: 请勿在公开 Issue 中披露安全漏洞，请按安全策略私密反馈。 / Do not disclose security vulnerabilities publicly; follow our Security Policy.
