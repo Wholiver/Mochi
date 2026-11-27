@@ -18,8 +18,8 @@
 </p>
 
 <p>
-  按下 <code>⌥ + Space</code> 从 MacBook 顶部刘海唤出统一控制面，在一个原生窗口里调度本机已安装的 CLI 编码 Agent。<br />
-  不重造推理循环，不托管你的凭证，一切都在本地完成。
+  把分散在终端里的 AI 编码助手，收进 MacBook 刘海里。<br />
+  抬手 <code>⌥ + Space</code> 随时唤醒，所有对话、终端与改动都在本地掌控。
 </p>
 
 <p>
@@ -33,10 +33,6 @@
   &nbsp;&middot;&nbsp;
   <a href="#本地架构">本地架构</a>
 </p>
-
-<br />
-
-<img src="docs/assets/mochi-cockpit-showcase.svg" width="840" alt="Mochi macOS 刘海工作台示意" />
 
 </div>
 
