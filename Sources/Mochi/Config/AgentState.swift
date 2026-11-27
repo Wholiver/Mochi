@@ -33,7 +33,7 @@ public struct NativeDiffHunkFile: Identifiable, Equatable, Codable {
     }
 }
 
-public struct ThinkingProcess: Identifiable, Codable, Equatable {
+public struct ThinkingProcess: Identifiable, Codable, Equatable, Sendable {
     public var id: String { content }
     public var content: String
     public var duration: Double // seconds
@@ -46,7 +46,7 @@ public struct ThinkingProcess: Identifiable, Codable, Equatable {
     }
 }
 
-public struct ToolCallItem: Identifiable, Codable, Equatable {
+public struct ToolCallItem: Identifiable, Codable, Equatable, Sendable {
     public let id: String
     public var tool: String
     public var summary: String
