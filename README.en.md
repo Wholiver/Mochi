@@ -18,8 +18,8 @@
 </p>
 
 <p>
-  Press <code>⌥ + Space</code> to summon a unified control plane from your MacBook's top notch and orchestrate locally installed CLI coding agents in one native window.<br />
-  No reinvented inference loops, no cloud credential proxying — everything runs locally on your machine.
+  All your local CLI coding agents, tucked cleanly into your MacBook notch.<br />
+  Press <code>⌥ + Space</code> anytime to summon, switch models, and ship — right from your desktop.
 </p>
 
 <p>
@@ -33,10 +33,6 @@
   &nbsp;&middot;&nbsp;
   <a href="#local-architecture">Architecture</a>
 </p>
-
-<br />
-
-<img src="docs/assets/mochi-cockpit-showcase.svg" width="840" alt="Mochi macOS Notch Cockpit Showcase" />
 
 </div>
 
