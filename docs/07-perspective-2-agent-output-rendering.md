@@ -260,7 +260,7 @@ Expanded:
 ┌────────────────────────────────────────────────────────────────────────────┐
 │ ▼ ● bash `cargo check --tests`                               480ms [完成 ✓]│
 ├────────────────────────────────────────────────────────────────────────────┤
-│ cwd: /Users/huchenrui/roblox/engine             [⧉ 复制输出] [>_ 打开终端] │
+│ cwd: <repo-root>/engine             [⧉ 复制输出] [>_ 打开终端] │
 │                                                                            │
 │    Checking engine-core v0.1.0 (/engine/core)                              │
 │    Checking engine-render v0.1.0 (/engine/render)                          │

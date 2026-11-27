@@ -148,8 +148,8 @@ cd gateway && npm test
 ▶ Test 1: AgentDiscoveryService
   ✓ Search paths initialized (42 paths scanned)
   ✓ Candidates discovered (6 candidates registered)
-  ✓ Claude Code candidate found: isAvailable=true, path=/Users/huchenrui/homebrew/bin/claude, version=2.1.220 (Claude Code)
-  ✓ OpenCode candidate found: isAvailable=true, path=/Users/huchenrui/.opencode/bin/opencode
+  ✓ Claude Code candidate found: isAvailable=true, path=~/homebrew/bin/claude, version=2.1.220 (Claude Code)
+  ✓ OpenCode candidate found: isAvailable=true, path=~/.opencode/bin/opencode
 
 ▶ Test 2: LocalTelemetryAggregator
   ✓ 7x19 Heatmap computed: 133 days, total=3362, activeDays=91, streak=3

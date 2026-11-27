@@ -6,7 +6,7 @@ import subprocess
 import wave
 import numpy as np
 
-SKILL_SCRIPTS = "/Users/huchenrui/.gemini/config/skills/onetake/scripts"
+SKILL_SCRIPTS = "~/.gemini/config/skills/onetake/scripts"
 sys.path.insert(0, SKILL_SCRIPTS)
 from sfx_palette import Score, air, glass, wood, sub, bubble, SR, sat, hp, lp
 
