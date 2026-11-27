@@ -1,19 +1,20 @@
 name: Bug 反馈 (Bug Report)
-description: 报告 Mochi 客户端、Gateway 网关或 CLI Agent 适配中的异常与缺陷
+description: 报告 Mochi 客户端、Gateway 网关或 CLI Agent 适配中的异常与缺陷 / Report a bug in Mochi client, Gateway, or CLI Agent adapters
 title: "[Bug]: "
 labels: ["bug", "triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        感谢你花时间向 Mochi 反馈问题！请按以下格式填写信息，这能帮助我们更快定位并修复问题。
+        感谢你向 Mochi 反馈问题！请按以下格式填写信息，帮助我们更快定位并修复问题。
+        Thank you for reporting an issue! Please fill out the fields below to help us diagnose and fix it faster.
 
   - type: textarea
     id: summary
     attributes:
       label: 问题描述 (Summary)
-      description: 清晰简洁地描述你遇到的问题。
-      placeholder: 例如：按下 ⌥ + Space 唤出刘海面板后，切换到 Codex 时终端输出卡住。
+      description: 清晰简洁地描述你遇到的问题。 / A clear and concise description of what the bug is.
+      placeholder: 例如：按下 ⌥ + Space 唤出刘海面板后，切换到 Codex 时终端输出卡住。 / e.g. Terminal output freezes when switching to Codex after opening the notch panel.
     validations:
       required: true
 
@@ -21,11 +22,11 @@ body:
     id: steps
     attributes:
       label: 复现步骤 (Steps to Reproduce)
-      description: 请列出可稳定复现该问题的操作步骤。
+      description: 请列出可稳定复现该问题的操作步骤。 / Steps to reliably reproduce the behavior.
       value: |
-        1. 打开 Mochi 并选择 Agent：
-        2. 执行操作：
-        3. 观察到异常：
+        1. 打开 Mochi 并选择 Agent / Open Mochi and select Agent:
+        2. 执行操作 / Perform action:
+        3. 观察到异常 / Observe error:
     validations:
       required: true
 
@@ -33,10 +34,10 @@ body:
     id: expected_actual
     attributes:
       label: 预期行为 vs 实际行为 (Expected vs Actual)
-      description: 说明你原本期望发生什么，以及实际发生了什么。
+      description: 说明你原本期望发生什么，以及实际发生了什么。 / Describe what you expected to happen and what actually happened.
       placeholder: |
-        预期：...
-        实际：...
+        预期 / Expected: ...
+        实际 / Actual: ...
     validations:
       required: true
 
@@ -45,12 +46,12 @@ body:
     attributes:
       label: 涉及模块 (Affected Module)
       options:
-        - Swift 客户端 / macOS 刘海交互
-        - Gateway 本地守护网关
+        - Swift 客户端 / macOS 刘海交互 (Swift Client / Notch UI)
+        - Gateway 本地守护网关 (Local Gateway)
         - CLI Agent 适配 (Claude / Codex / OpenCode / Antigravity / Cursor / Pi)
-        - 内置终端 (xterm.js / node-pty)
-        - 构建与打包 (package-app.sh / SwiftPM)
-        - 文档或其他
+        - 内置终端 (Embedded Terminal - xterm.js / node-pty)
+        - 构建与打包 (Build & Packaging - package-app.sh / SwiftPM)
+        - 文档或其他 (Docs / Other)
     validations:
       required: true
 
@@ -58,8 +59,8 @@ body:
     id: environment
     attributes:
       label: 运行环境 (Environment)
-      description: 请填写 macOS 版本、Mochi 版本（或 Commit Hash）以及相关 CLI Agent 版本。
-      placeholder: 例如：macOS 15.2 / Mochi v0.0.1 (master@e7f391b) / claude 1.x
+      description: 请填写 macOS 版本、Mochi 版本（或 Commit Hash）以及相关 CLI Agent 版本。 / macOS version, Mochi version (or commit hash), and CLI Agent version.
+      placeholder: "例如 / e.g.: macOS 15.2 / Mochi v0.0.1 (master@433ef6a) / claude 1.x"
     validations:
       required: true
 
@@ -67,7 +68,7 @@ body:
     id: logs
     attributes:
       label: 日志或截图 (Logs / Screenshots)
-      description: 如有报错日志、控制台输出或界面截图/录屏，请粘贴在此处（注意脱敏个人路径或凭证）。
+      description: 如有报错日志、控制台输出或截图/录屏，请粘贴在此处（注意脱敏个人路径或凭证）。 / Paste logs, console output, or screenshots here (redact sensitive paths or credentials).
       render: shell
 
   - type: checkboxes
@@ -75,7 +76,7 @@ body:
     attributes:
       label: 提交前确认 (Checklist)
       options:
-        - label: 我已搜索过现有 Issues，确认该问题尚未被报告。
+        - label: 我已搜索过现有 Issues，确认该问题尚未被报告。 / I have searched existing issues to confirm this is not a duplicate.
           required: true
-        - label: 我已尽可能提供完整的复现步骤与环境信息。
+        - label: 我已尽可能提供完整的复现步骤与环境信息。 / I have provided complete reproduction steps and environment details.
           required: true

@@ -7,6 +7,10 @@
 <h3>住在 macOS 刘海里的多 Agent 协同工作台</h3>
 
 <p>
+  <strong>简体中文</strong> &nbsp;|&nbsp; <a href="README.en.md">English</a>
+</p>
+
+<p>
   按下 <code>⌥ + Space</code> 从 MacBook 顶部刘海唤出统一控制面，在一个原生窗口里调度本机已安装的 CLI 编码 Agent。<br />
   不重造推理循环，不托管你的凭证，一切都在本地完成。
 </p>
