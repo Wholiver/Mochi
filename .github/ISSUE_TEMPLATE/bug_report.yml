@@ -1,0 +1,81 @@
+name: Bug 反馈 (Bug Report)
+description: 报告 Mochi 客户端、Gateway 网关或 CLI Agent 适配中的异常与缺陷
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢你花时间向 Mochi 反馈问题！请按以下格式填写信息，这能帮助我们更快定位并修复问题。
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题描述 (Summary)
+      description: 清晰简洁地描述你遇到的问题。
+      placeholder: 例如：按下 ⌥ + Space 唤出刘海面板后，切换到 Codex 时终端输出卡住。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 (Steps to Reproduce)
+      description: 请列出可稳定复现该问题的操作步骤。
+      value: |
+        1. 打开 Mochi 并选择 Agent：
+        2. 执行操作：
+        3. 观察到异常：
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: 预期行为 vs 实际行为 (Expected vs Actual)
+      description: 说明你原本期望发生什么，以及实际发生了什么。
+      placeholder: |
+        预期：...
+        实际：...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: 涉及模块 (Affected Module)
+      options:
+        - Swift 客户端 / macOS 刘海交互
+        - Gateway 本地守护网关
+        - CLI Agent 适配 (Claude / Codex / OpenCode / Antigravity / Cursor / Pi)
+        - 内置终端 (xterm.js / node-pty)
+        - 构建与打包 (package-app.sh / SwiftPM)
+        - 文档或其他
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: 运行环境 (Environment)
+      description: 请填写 macOS 版本、Mochi 版本（或 Commit Hash）以及相关 CLI Agent 版本。
+      placeholder: 例如：macOS 15.2 / Mochi v0.0.1 (master@e7f391b) / claude 1.x
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图 (Logs / Screenshots)
+      description: 如有报错日志、控制台输出或界面截图/录屏，请粘贴在此处（注意脱敏个人路径或凭证）。
+      render: shell
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交前确认 (Checklist)
+      options:
+        - label: 我已搜索过现有 Issues，确认该问题尚未被报告。
+          required: true
+        - label: 我已尽可能提供完整的复现步骤与环境信息。
+          required: true

@@ -1,0 +1,56 @@
+name: 功能建议 (Feature Request)
+description: 为 Mochi 提出新功能、交互优化或体验改进建议
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎为 Mochi 出谋划策！无论是刘海交互细节、多 Agent 工作流还是扩展管理，我们都很期待你的想法。
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与痛点 (Motivation / Use Case)
+      description: 这个功能想解决什么问题？在什么使用场景下会遇到这个痛点？
+      placeholder: 例如：当同时开启多个 Worktree 会话时，希望能快速区分不同分支的状态...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案 (Proposed Solution)
+      description: 描述你期望的交互方式、界面表现或技术实现思路。
+      placeholder: 例如：在会话列表中展示当前关联的 Git 分支徽标，并支持一键清理已合并的 Worktree。
+    validations:
+      required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: 涉及模块 (Target Module)
+      options:
+        - Swift 客户端 / UI 与交互
+        - Gateway 网关 / 会话与 Worktree
+        - 协议与发现机制 (shared/protocol.ts)
+        - 扩展中心 (Skills / Plugins / MCP)
+        - 文档与开发者体验
+        - 不确定 / 跨模块
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案或参考案例 (Alternatives / References)
+      description: 是否有其他方案或类似产品的参考实现？
+
+  - type: dropdown
+    id: contribution
+    attributes:
+      label: 贡献意愿 (Willingness to Contribute)
+      options:
+        - 仅提出建议，暂不参与开发
+        - 非常愿意，我计划后续提交 PR 实现该功能
+        - 愿意协助测试与验证

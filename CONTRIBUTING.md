@@ -83,8 +83,33 @@ npm run typecheck --prefix gateway
 
 ---
 
-## 📮 提交 Pull Request
+## 提交 Issue 与 Pull Request（格式规范）
 
-1. 保持单个 PR 的修改范围聚焦，避免混入无关改动。
-2. 在 PR 描述中说明改动背景、核心方案与本地测试结果；如涉及 UI 交互改动，建议附带截图或录屏。
-3. 如关联了已有 Issue，请在描述中注明（例如 `Fixes #12`）。
+为保证问题定位与代码审查效率，本仓库对 **Issue** 与 **Pull Request** 均启用了**强制格式规范**：
+
+### 1. 提交 Issue
+
+仓库已禁用空白 Issue（见 [`.github/ISSUE_TEMPLATE/config.yml`](.github/ISSUE_TEMPLATE/config.yml)），提交时请根据场景选择对应表单并完整填写必填项：
+
+- **Bug 反馈**：使用 [`bug_report.yml`](.github/ISSUE_TEMPLATE/bug_report.yml)，提供复现步骤、环境信息与日志。
+- **功能建议**：使用 [`feature_request.yml`](.github/ISSUE_TEMPLATE/feature_request.yml)，说明使用场景与期望方案。
+- **新增/改进 Agent 适配**：使用 [`agent_adapter.yml`](.github/ISSUE_TEMPLATE/agent_adapter.yml)，提供 CLI 命令与支持协议。
+
+[立即前往提交 Issue](https://github.com/Wholiver/Mochi/issues/new/choose)
+
+### 2. 提交 Pull Request
+
+仓库通过 [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) 与自动化工作流 [`.github/workflows/pr-lint.yml`](.github/workflows/pr-lint.yml) 强制校验以下内容：
+
+1. **PR 标题**：必须符合 Conventional Commits 格式（`<type>(<scope>): <description>`），例如 `feat(ui): 支持刘海快捷键自定义`。
+2. **PR 描述**：必须保留并填写模板中的 `## 改动类型`（至少勾选一项）、`## 改动说明`、`## 测试与验证` 与 `## 提交前自检`（全部勾选）。
+3. **修改范围**：保持单个 PR 聚焦，避免混入无关改动；如涉及 UI 交互改动，建议附带截图或录屏；如关联了已有 Issue，请在描述中注明（例如 `Fixes #12`）。
+
+---
+
+## 欢迎加入共建
+
+Mochi 仍在快速演进中，**每一条反馈和每一行代码都非常重要**：
+
+- 遇到任何使用问题、边界 Bug 或 macOS 适配瑕疵？欢迎随时 [提交 Issue](https://github.com/Wholiver/Mochi/issues/new/choose)。
+- 哪怕只是修正一处文档错别字、优化一个 SwiftUI 动效、补充一条测试用例，或者为新的 CLI Agent 编写 Adapter，我们都非常期待你的 [Pull Request](https://github.com/Wholiver/Mochi/pulls)。

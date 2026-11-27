@@ -171,8 +171,19 @@ swift test
 
 ---
 
+## 参与贡献与反馈
+
+Mochi 欢迎各种形式的参与和共建！无论你是发现了一个影响体验的 Bug、希望接入新的 CLI Agent，还是想亲自提交代码优化刘海交互：
+
+- **遇到问题或有新想法？** 欢迎按照仓库表单指引 [提交 Issue](https://github.com/Wholiver/Mochi/issues/new/choose)（支持 Bug 反馈、功能建议与 Agent 适配申请）。
+- **想直接动手改进？** 非常鼓励你提交 [Pull Request](https://github.com/Wholiver/Mochi/pulls)！无论是文档润色、测试补充还是新特性实现，请先阅读 [贡献指南](CONTRIBUTING.md) 并按 PR 模板填写说明。
+
+---
+
 <div align="center">
 
+[提交 Issue](https://github.com/Wholiver/Mochi/issues/new/choose) &nbsp;&middot;&nbsp;
+[提交 PR](https://github.com/Wholiver/Mochi/pulls) &nbsp;&middot;&nbsp;
 [架构与演进文档](docs/README.md) &nbsp;&middot;&nbsp;
 [贡献指南](CONTRIBUTING.md) &nbsp;&middot;&nbsp;
 [安全策略](SECURITY.md) &nbsp;&middot;&nbsp;
