@@ -207,6 +207,12 @@ Mochi 的构建离不开以下优秀的开源项目：
 
 ---
 
+## 社区认可
+
+本项目认可并感谢 [LINUX DO](https://linux.do/) 社区的技术交流与开源氛围。
+
+---
+
 <div align="center">
   <br />
   <a href="https://github.com/Wholiver/Mochi/releases">下载 Release</a> &nbsp;&middot;&nbsp;
