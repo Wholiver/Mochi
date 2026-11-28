@@ -135,37 +135,77 @@
 ## 开发者与源码构建
 
 <details>
-<summary><strong>查看本地架构、源码运行与测试命令</strong></summary>
+<summary><strong>展开查看本地架构、环境要求与构建命令</strong></summary>
 
-<br />
+### 1. 本地双进程架构
 
 <div align="center">
   <img src="docs/assets/mochi-architecture.svg" width="800" alt="Mochi 本地双进程架构" />
 </div>
 
-<br />
+| 目录 / 文件 | 技术栈 | 说明 |
+| :--- | :--- | :--- |
+| [`Sources/Mochi/`](Sources/Mochi) | Swift / AppKit / SwiftUI | 原生 macOS 客户端（刘海交互窗口、全局快捷键、Markdown/Diff 渲染、内嵌终端） |
+| [`gateway/`](gateway) | TypeScript / Node.js | 本地守护网关（监听 `127.0.0.1:4096`，负责 CLI 发现、ACP/Stream JSON/PTY 适配与状态存储） |
+| [`shared/protocol.ts`](shared/protocol.ts) | TypeScript | 客户端与网关共享通信协议 |
+| [`Tests/MochiTests/`](Tests/MochiTests) · [`gateway/tests/`](gateway/tests) | Swift / Node.js | 客户端与网关单元测试 |
 
-**环境要求**：macOS 14.0+、Swift 5.9+（Xcode 15+ 或 Command Line Tools）、Node.js 20+。
+### 2. 环境要求
+
+- **操作系统**：macOS 14.0+
+- **Swift 工具链**：Swift 5.9+（Xcode 15+ 或 Command Line Tools）
+- **Node.js**：Node.js 20+
+
+### 3. 常用命令
+
+**安装网关依赖**
 
 ```bash
-# 安装网关依赖并打包独立 Mochi.app
 npm install --prefix gateway
-npm run package
-open ./build/Mochi.app
-
-# 或以开发模式运行
-npm run build:all
-swift run Mochi
-
-# 运行全部单元测试（Gateway + Swift）
-npm test
 ```
 
-- [`Sources/Mochi/`](Sources/Mochi)：Swift / AppKit / SwiftUI 原生桌面客户端
-- [`gateway/`](gateway)：TypeScript / Node.js 本地守护网关（`127.0.0.1:4096`）
-- [`shared/protocol.ts`](shared/protocol.ts)：客户端与网关共享协议
+**打包独立 `.app` 并启动**
+
+```bash
+npm run package
+open ./build/Mochi.app
+```
+
+**以开发模式运行**
+
+```bash
+npm run build:all
+swift run Mochi
+```
+
+**运行测试与类型检查**
+
+```bash
+npm test                          # 运行 Gateway + Swift 全部单元测试
+npm run typecheck --prefix gateway # 仅运行 Gateway TypeScript 类型检查
+```
 
 </details>
+
+---
+
+## 开源鸣谢
+
+Mochi 的构建离不开以下优秀的开源项目：
+
+| 项目 | 用途 | 协议 |
+| :--- | :--- | :--- |
+| [xterm.js](https://github.com/xtermjs/xterm.js) & [@xterm/addon-fit](https://github.com/xtermjs/xterm.js) | 客户端内嵌终端模拟器与自适应尺寸插件 | MIT |
+| [autosize](https://github.com/jackmoore/autosize) | 刘海输入框（WKWebView）多行文本自动高度调节 | MIT |
+| [Beautiful UI / BoringUI](https://www.beautifului.dev/) | PromptBar 宽度测量与自适应布局算法参考 | MIT |
+| [OpenCode (`oc-2`)](https://github.com/sst/opencode) | 暗色主题色板 Token（`oc-2.json`）与多 Agent 生态支持 | MIT |
+| [Express](https://github.com/expressjs/express) | 本地守护网关 HTTP / SSE 服务框架 | MIT |
+| [ws](https://github.com/websockets/ws) | 本地守护网关 WebSocket 服务（PTY 与实时事件流） | MIT |
+| [node-pty](https://github.com/microsoft/node-pty) | 伪终端（PTY）进程创建与交互管理 | MIT |
+| [cors](https://github.com/expressjs/cors) | Express 跨域请求中间件 | MIT |
+| [esbuild](https://github.com/evanw/esbuild) | 网关 TypeScript 快速打包工具 | MIT |
+| [TypeScript](https://github.com/microsoft/TypeScript) | 网关与共享协议静态类型检查 | Apache-2.0 |
+| [concurrently](https://github.com/open-cli-tools/concurrently) | 开发工作区多进程并行任务管理 | MIT |
 
 ---
 
