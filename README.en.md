@@ -213,6 +213,5 @@ Mochi is built with the help of these open-source projects:
   <a href="https://github.com/Wholiver/Mochi/releases">Releases</a> &nbsp;&middot;&nbsp;
   <a href="https://github.com/Wholiver/Mochi/issues/new/choose">Report Issue</a> &nbsp;&middot;&nbsp;
   <a href="CONTRIBUTING.en.md">Contributing</a> &nbsp;&middot;&nbsp;
-  <a href="docs/README.md">Architecture Docs</a> &nbsp;&middot;&nbsp;
   <a href="LICENSE">MIT License</a>
 </div>
