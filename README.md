@@ -214,6 +214,5 @@ Mochi 的构建离不开以下优秀的开源项目：
   <a href="https://github.com/Wholiver/Mochi/releases">下载 Release</a> &nbsp;&middot;&nbsp;
   <a href="https://github.com/Wholiver/Mochi/issues/new/choose">反馈问题</a> &nbsp;&middot;&nbsp;
   <a href="CONTRIBUTING.md">参与贡献</a> &nbsp;&middot;&nbsp;
-  <a href="docs/README.md">架构文档</a> &nbsp;&middot;&nbsp;
   <a href="LICENSE">MIT License</a>
 </div>
