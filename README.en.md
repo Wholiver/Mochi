@@ -77,18 +77,16 @@ If you use Claude Code, Codex, OpenCode, or Cursor side by side, your desktop qu
 
 ## Supported Agents
 
-If any of these CLI agents are installed and signed in on your Mac, Mochi detects them automatically:
+Mochi automatically discovers and connects to any of the following CLI agents already installed and signed in on your Mac:
 
-| Agent | CLI Command | Highlights |
+| Agent | CLI Command | Capabilities |
 | :--- | :--- | :--- |
-| <img src="Sources/Mochi/Resources/agent-icons/claude-code.png" width="18" height="18" align="absmiddle" /> &nbsp;**Claude Code** | `claude` | Streaming chat, tool call traces &amp; MCP |
-| <img src="Sources/Mochi/Resources/agent-icons/codex.png" width="18" height="18" align="absmiddle" /> &nbsp;**Codex CLI** | `codex` | Model &amp; reasoning effort switching, edit approvals |
-| <img src="docs/assets/agent-opencode.svg" width="18" height="18" align="absmiddle" /> &nbsp;**OpenCode** | `opencode` | Multi-model switching &amp; tool execution |
-| <img src="Sources/Mochi/Resources/agent-icons/gemini-cli.png" width="18" height="18" align="absmiddle" /> &nbsp;**Antigravity** | `agy`, `antigravity` | Auto-discovered local environment |
-| <img src="docs/assets/agent-cursor.svg" width="18" height="18" align="absmiddle" /> &nbsp;**Cursor Agent** | `cursor-agent`, `agent` | Unified chat orchestration |
-| <img src="Sources/Mochi/Resources/agent-icons/pi.png" width="18" height="18" align="absmiddle" /> &nbsp;**Pi** | `pi` | Streaming output &amp; tool calls |
-
-> You can also create custom **Agent Profiles** in Settings to wrap your own CLI commands and environment variables.
+| <img src="Sources/Mochi/Resources/agent-icons/claude-code.png" width="18" height="18" align="absmiddle" /> &nbsp;**Claude Code** | `claude` | Streaming chat, tool traces, permission approvals &amp; MCP |
+| <img src="Sources/Mochi/Resources/agent-icons/codex.png" width="18" height="18" align="absmiddle" /> &nbsp;**Codex CLI** | `codex` | Model &amp; reasoning effort switching, edit/command approvals |
+| <img src="docs/assets/agent-opencode.svg" width="18" height="18" align="absmiddle" /> &nbsp;**OpenCode** | `opencode` | Native ACP protocol, multi-model switching &amp; tool execution |
+| <img src="Sources/Mochi/Resources/agent-icons/gemini-cli.png" width="18" height="18" align="absmiddle" /> &nbsp;**Antigravity** | `agy`, `antigravity` | ACP integration &amp; automatic local auth discovery |
+| <img src="docs/assets/agent-cursor.svg" width="18" height="18" align="absmiddle" /> &nbsp;**Cursor Agent** | `cursor-agent`, `agent` | Unified chat orchestration &amp; embedded terminal |
+| <img src="Sources/Mochi/Resources/agent-icons/pi.png" width="18" height="18" align="absmiddle" /> &nbsp;**Pi** | `pi` | Streaming output, tool calls &amp; embedded terminal |
 
 ---
 
