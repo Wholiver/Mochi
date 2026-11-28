@@ -134,37 +134,77 @@ Make sure the CLI binary is available in your system `PATH` and already authenti
 ## For Developers
 
 <details>
-<summary><strong>Local architecture, building from source &amp; tests</strong></summary>
+<summary><strong>Local architecture, prerequisites &amp; build commands</strong></summary>
 
-<br />
+### 1. Local Dual-Process Architecture
 
 <div align="center">
   <img src="docs/assets/mochi-architecture.svg" width="800" alt="Mochi Local Architecture" />
 </div>
 
-<br />
+| Path | Stack | Role |
+| :--- | :--- | :--- |
+| [`Sources/Mochi/`](Sources/Mochi) | Swift / AppKit / SwiftUI | Native macOS client (notch window, global hotkey, Markdown/Diff UI, embedded terminal) |
+| [`gateway/`](gateway) | TypeScript / Node.js | Local daemon gateway (`127.0.0.1:4096`, CLI discovery, ACP/Stream JSON/PTY adapters, state store) |
+| [`shared/protocol.ts`](shared/protocol.ts) | TypeScript | Shared client–gateway communication protocol |
+| [`Tests/MochiTests/`](Tests/MochiTests) · [`gateway/tests/`](gateway/tests) | Swift / Node.js | Client and gateway unit tests |
 
-**Requirements**: macOS 14.0+, Swift 5.9+ (Xcode 15+ or Command Line Tools), Node.js 20+.
+### 2. Prerequisites
+
+- **OS**: macOS 14.0+
+- **Swift**: Swift 5.9+ (Xcode 15+ or Command Line Tools)
+- **Node.js**: Node.js 20+
+
+### 3. Common Commands
+
+**Install gateway dependencies**
 
 ```bash
-# Install gateway dependencies and package standalone Mochi.app
 npm install --prefix gateway
-npm run package
-open ./build/Mochi.app
-
-# Or run in development mode
-npm run build:all
-swift run Mochi
-
-# Run all unit tests (Gateway + Swift)
-npm test
 ```
 
-- [`Sources/Mochi/`](Sources/Mochi): Native Swift / AppKit / SwiftUI client
-- [`gateway/`](gateway): Local TypeScript / Node.js daemon gateway (`127.0.0.1:4096`)
-- [`shared/protocol.ts`](shared/protocol.ts): Shared client-gateway protocol
+**Package standalone `.app` and launch**
+
+```bash
+npm run package
+open ./build/Mochi.app
+```
+
+**Run in development mode**
+
+```bash
+npm run build:all
+swift run Mochi
+```
+
+**Run tests and typecheck**
+
+```bash
+npm test                           # Run all unit tests (Gateway + Swift)
+npm run typecheck --prefix gateway # Run Gateway TypeScript typecheck only
+```
 
 </details>
+
+---
+
+## Acknowledgments
+
+Mochi is built with the help of these open-source projects:
+
+| Project | Purpose | License |
+| :--- | :--- | :--- |
+| [xterm.js](https://github.com/xtermjs/xterm.js) &amp; [@xterm/addon-fit](https://github.com/xtermjs/xterm.js) | Embedded terminal emulator and auto-fit addon | MIT |
+| [autosize](https://github.com/jackmoore/autosize) | Auto-resizing multiline textarea in the notch prompt composer | MIT |
+| [Beautiful UI / BoringUI](https://www.beautifului.dev/) | PromptBar width-measurement and adaptive layout algorithm | MIT |
+| [OpenCode (`oc-2`)](https://github.com/sst/opencode) | Dark theme color tokens (`oc-2.json`) and agent ecosystem | MIT |
+| [Express](https://github.com/expressjs/express) | HTTP / SSE server framework for the local gateway | MIT |
+| [ws](https://github.com/websockets/ws) | WebSocket server for PTY streams and live events | MIT |
+| [node-pty](https://github.com/microsoft/node-pty) | Pseudo-terminal (PTY) spawning and management | MIT |
+| [cors](https://github.com/expressjs/cors) | Express CORS middleware | MIT |
+| [esbuild](https://github.com/evanw/esbuild) | Fast TypeScript bundler for the gateway | MIT |
+| [TypeScript](https://github.com/microsoft/TypeScript) | Static type checking for gateway and shared protocol | Apache-2.0 |
+| [concurrently](https://github.com/open-cli-tools/concurrently) | Workspace concurrent dev process runner | MIT |
 
 ---
 
