@@ -17,11 +17,6 @@
 </p>
 
 <p>
-  Tucked quietly into your MacBook notch with zero wasted screen space — press <code>⌥ + Space</code> or hover anytime to expand.<br />
-  Orchestrate multiple AI agents, organize tabbed terminals, and install Skills, MCPs, and Plugins from one native window.
-</p>
-
-<p>
   <a href="#download--install">Download</a>
   &nbsp;&middot;&nbsp;
   <a href="#why-mochi">Highlights</a>
@@ -88,9 +83,9 @@ If any of these CLI agents are installed and signed in on your Mac, Mochi detect
 | :--- | :--- | :--- |
 | <img src="Sources/Mochi/Resources/agent-icons/claude-code.png" width="18" height="18" align="absmiddle" /> &nbsp;**Claude Code** | `claude` | Streaming chat, tool call traces &amp; MCP |
 | <img src="Sources/Mochi/Resources/agent-icons/codex.png" width="18" height="18" align="absmiddle" /> &nbsp;**Codex CLI** | `codex` | Model &amp; reasoning effort switching, edit approvals |
-| <img src="Sources/Mochi/Resources/agent-icons/opencode.png" width="18" height="18" align="absmiddle" /> &nbsp;**OpenCode** | `opencode` | Multi-model switching &amp; tool execution |
+| <img src="docs/assets/agent-opencode.svg" width="18" height="18" align="absmiddle" /> &nbsp;**OpenCode** | `opencode` | Multi-model switching &amp; tool execution |
 | <img src="Sources/Mochi/Resources/agent-icons/gemini-cli.png" width="18" height="18" align="absmiddle" /> &nbsp;**Antigravity** | `agy`, `antigravity` | Auto-discovered local environment |
-| <img src="Sources/Mochi/Resources/agent-icons/cursor.png" width="18" height="18" align="absmiddle" /> &nbsp;**Cursor Agent** | `cursor-agent`, `agent` | Unified chat orchestration |
+| <img src="docs/assets/agent-cursor.svg" width="18" height="18" align="absmiddle" /> &nbsp;**Cursor Agent** | `cursor-agent`, `agent` | Unified chat orchestration |
 | <img src="Sources/Mochi/Resources/agent-icons/pi.png" width="18" height="18" align="absmiddle" /> &nbsp;**Pi** | `pi` | Streaming output &amp; tool calls |
 
 > You can also create custom **Agent Profiles** in Settings to wrap your own CLI commands and environment variables.

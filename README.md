@@ -17,11 +17,6 @@
 </p>
 
 <p>
-  平时静默收在屏幕顶部刘海，不占一寸桌面空间；需要时按下 <code>⌥ + Space</code> 或悬停即刻展开。<br />
-  在一个原生窗口里，同时调度多款 AI Agent、管理多标签终端、快速安装 Skill / MCP / Plugin。
-</p>
-
-<p>
   <a href="#立即下载">立即下载</a>
   &nbsp;&middot;&nbsp;
   <a href="#为什么用-mochi">核心亮点</a>
@@ -88,9 +83,9 @@
 | :--- | :--- | :--- |
 | <img src="Sources/Mochi/Resources/agent-icons/claude-code.png" width="18" height="18" align="absmiddle" /> &nbsp;**Claude Code** | `claude` | 支持流式对话、工具调用追踪与 MCP |
 | <img src="Sources/Mochi/Resources/agent-icons/codex.png" width="18" height="18" align="absmiddle" /> &nbsp;**Codex CLI** | `codex` | 支持模型与推理强度切换、文件改动确认 |
-| <img src="Sources/Mochi/Resources/agent-icons/opencode.png" width="18" height="18" align="absmiddle" /> &nbsp;**OpenCode** | `opencode` | 支持多模型切换与扩展工具调用 |
+| <img src="docs/assets/agent-opencode.svg" width="18" height="18" align="absmiddle" /> &nbsp;**OpenCode** | `opencode` | 支持多模型切换与扩展工具调用 |
 | <img src="Sources/Mochi/Resources/agent-icons/gemini-cli.png" width="18" height="18" align="absmiddle" /> &nbsp;**Antigravity** | `agy`, `antigravity` | 自动发现本地环境并接入 |
-| <img src="Sources/Mochi/Resources/agent-icons/cursor.png" width="18" height="18" align="absmiddle" /> &nbsp;**Cursor Agent** | `cursor-agent`, `agent` | 支持在统一窗口内调度对话 |
+| <img src="docs/assets/agent-cursor.svg" width="18" height="18" align="absmiddle" /> &nbsp;**Cursor Agent** | `cursor-agent`, `agent` | 支持在统一窗口内调度对话 |
 | <img src="Sources/Mochi/Resources/agent-icons/pi.png" width="18" height="18" align="absmiddle" /> &nbsp;**Pi** | `pi` | 支持流式输出与工具调用 |
 
 > 也可以在设置中创建自定义 **Agent Profile**，把你自己的 CLI 启动命令和环境变量接入 Mochi。
