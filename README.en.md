@@ -206,6 +206,12 @@ Mochi is built with the help of these open-source projects:
 
 ---
 
+## Community
+
+This project recognizes and appreciates the [LINUX DO](https://linux.do/) community.
+
+---
+
 <div align="center">
   <br />
   <a href="https://github.com/Wholiver/Mochi/releases">Releases</a> &nbsp;&middot;&nbsp;
